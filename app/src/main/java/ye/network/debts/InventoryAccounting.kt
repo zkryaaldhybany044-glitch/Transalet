@@ -1,0 +1,82 @@
+package ye.network.debts
+
+import java.util.Locale
+
+data class CategoryInventorySummary(
+    val categoryId: Long,
+    val categoryName: String,
+    val unitsReceived: Int,
+    val unitsSold: Int,
+    val availableUnits: Int,
+    val averageUnitCost: Double,
+    val inventoryValue: Double
+)
+
+object InventoryAccounting {
+    fun summarize(categories: List<CardCategory>, entries: List<StockEntry>, sales: List<Sale>): List<CategoryInventorySummary> =
+        categories.map { category ->
+            val incoming = entries.filter { it.categoryId == category.id }
+            val trackedSales = sales.filter { it.categoryId == category.id && it.inventoryTracked }
+            val received = incoming.sumOf { it.quantity }
+            val sold = trackedSales.sumOf { it.quantity }
+            val averageCost = if (received > 0) incoming.sumOf { it.totalCost } / received else 0.0
+            val available = received - sold
+            CategoryInventorySummary(
+                categoryId = category.id,
+                categoryName = category.name,
+                unitsReceived = received,
+                unitsSold = sold,
+                availableUnits = available,
+                averageUnitCost = averageCost,
+                inventoryValue = available.coerceAtLeast(0) * averageCost
+            )
+        }
+
+    fun trackedCostOfGoods(sales: List<Sale>): Double =
+        sales.filter { it.inventoryTracked }.sumOf { it.quantity * it.unitCostAtSale }
+
+    fun trackedRevenue(sales: List<Sale>): Double =
+        sales.filter { it.inventoryTracked }.sumOf { it.total }
+
+    fun grossProfit(sales: List<Sale>): Double =
+        sales.filter { it.inventoryTracked }.sumOf { it.total - (it.quantity * it.unitCostAtSale) }
+
+    fun inventoryCsv(summaries: List<CategoryInventorySummary>): String = buildString {
+        append('\uFEFF')
+        appendLine(csvRow(listOf("الفئة", "الكمية الواردة", "المباع", "المتاح", "متوسط تكلفة الوحدة", "قيمة المخزون")))
+        summaries.forEach { item ->
+            appendLine(csvRow(listOf(
+                item.categoryName, item.unitsReceived, item.unitsSold, item.availableUnits,
+                decimal(item.averageUnitCost), decimal(item.inventoryValue)
+            )))
+        }
+    }
+
+    fun salesProfitCsv(sales: List<Sale>): String = buildString {
+        append('\uFEFF')
+        appendLine(csvRow(listOf("رقم البيع", "التاريخ", "الفئة", "الكمية", "الإيراد", "تكلفة الوحدة وقت البيع", "تكلفة البضاعة", "الربح الإجمالي", "تم احتساب التكلفة")))
+        sales.sortedBy { it.createdAt }.forEach { sale ->
+            val cost = if (sale.inventoryTracked) sale.quantity * sale.unitCostAtSale else null
+            val profit = if (sale.inventoryTracked) sale.total - (cost ?: 0.0) else null
+            appendLine(csvRow(listOf(
+                "SAL-" + sale.id.toString().padStart(7, '0'),
+                sale.createdAt,
+                sale.categoryName,
+                sale.quantity,
+                decimal(sale.total),
+                if (sale.inventoryTracked) decimal(sale.unitCostAtSale) else "غير متاح",
+                cost?.let(::decimal) ?: "غير محسوب",
+                profit?.let(::decimal) ?: "بيع سابق لتفعيل المخزون",
+                if (sale.inventoryTracked) "نعم" else "لا"
+            )))
+        }
+    }
+
+    private fun decimal(value: Double) = String.format(Locale.US, "%.2f", value)
+
+    private fun csvRow(values: List<Any?>): String = values.joinToString(",") { raw ->
+        val value = raw?.toString().orEmpty()
+        val guarded = if (value.startsWith("=") || value.startsWith("+") || value.startsWith("-") || value.startsWith("@")) "'$value" else value
+        "\"" + guarded.replace("\"", "\"\"") + "\""
+    }
+}
