@@ -51,6 +51,7 @@ internal fun InventoryScreen(
     trackedSales: List<Sale>,
     historicalSalesCount: Int,
     onAddStock: () -> Unit,
+    onVoidStockEntry: (Long) -> Unit,
     onExportInventory: () -> Unit,
     onExportStockEntries: () -> Unit,
     onExportProfit: () -> Unit
@@ -133,6 +134,7 @@ internal fun InventoryScreen(
                         if (entry.supplier.isNotBlank()) Text("المورد: " + entry.supplier, color = muted, fontSize = 11.sp)
                         if (entry.note.isNotBlank()) Text(entry.note, color = muted, fontSize = 11.sp)
                         Text(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(entry.createdAt)), color = muted, fontSize = 10.sp)
+                        OutlinedButton(onClick = { onVoidStockEntry(entry.id) }, modifier = Modifier.fillMaxWidth()) { Text("إلغاء قيد المخزون مع حفظ أثره") }
                     }
                 }
             }
