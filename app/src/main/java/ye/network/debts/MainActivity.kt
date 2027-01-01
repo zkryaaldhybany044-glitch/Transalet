@@ -334,7 +334,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
      onExport={
       val periodSales=sales.filter{it.createdAt>=reportStart&&it.createdAt<=reportEnd}
       val periodPayments=payments.filter{it.createdAt>=reportStart&&it.createdAt<=reportEnd}
-      val report=FinancialDocuments.reportLines(reportStart,reportEnd,periodSales,periodPayments,totalDebt)
+      val report=FinancialDocuments.reportLines(reportStart,reportEnd,periodSales,periodPayments,totalDebt,totalInventoryValue)
       savePdf("التقرير المالي","financial-report-${dateKey(reportStart)}-${dateKey(reportEnd)}.pdf",report)
      }
     )
