@@ -126,17 +126,21 @@ object FinancialDocuments {
             canvas?.drawColor(android.graphics.Color.WHITE)
             var top = 48f
             val titleLayout = layoutFor(title, titlePaint)
-            canvas?.save()
-            canvas?.translate(margin, top)
-            titleLayout.draw(canvas)
-            canvas?.restore()
+            canvas?.let { activeCanvas ->
+                activeCanvas.save()
+                activeCanvas.translate(margin, top)
+                titleLayout.draw(activeCanvas)
+                activeCanvas.restore()
+            }
             top += titleLayout.height + 12f
 
             val refLayout = layoutFor(reference, referencePaint)
-            canvas?.save()
-            canvas?.translate(margin, top)
-            refLayout.draw(canvas)
-            canvas?.restore()
+            canvas?.let { activeCanvas ->
+                activeCanvas.save()
+                activeCanvas.translate(margin, top)
+                refLayout.draw(activeCanvas)
+                activeCanvas.restore()
+            }
             top += refLayout.height + 15f
 
             val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -155,10 +159,12 @@ object FinancialDocuments {
                 val paint = if (isSection) boldPaint else bodyPaint
                 val layout = layoutFor(text, paint)
                 if (y + layout.height > pageHeight - margin) startPage()
-                canvas?.save()
-                canvas?.translate(margin, y)
-                layout.draw(canvas)
-                canvas?.restore()
+                canvas?.let { activeCanvas ->
+                    activeCanvas.save()
+                    activeCanvas.translate(margin, y)
+                    layout.draw(activeCanvas)
+                    activeCanvas.restore()
+                }
                 y += layout.height + if (isSection) 8f else 12f
             }
             val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
