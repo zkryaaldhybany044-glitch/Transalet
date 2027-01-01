@@ -209,10 +209,10 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   val dayCollection=todaySales.sumOf{it.paid}+todayPayments.sumOf{it.amount}
   val totalCollected=sales.sumOf{it.paid}+payments.sumOf{it.amount}
  Scaffold(containerColor=Ink,bottomBar={
-  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","العمليات","الفئات").forEach{label->
-   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"العمليات"->Icons.Default.ReceiptLong;else->Icons.Default.SimCard},null)},label={Text(label)})
+  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","العمليات","الفئات","التقارير").forEach{label->
+   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;else->Icons.Default.SimCard},null)},label={Text(label)})
   }}
- },floatingActionButton={if(tab!="الرئيسية")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
+ },floatingActionButton={if(tab=="العملاء"||tab=="الفئات"||tab=="العمليات")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
   Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
    Row(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
     Column{Text("حساب الشبكة",fontSize=23.sp,fontWeight=FontWeight.ExtraBold);Text("إدارة الديون والكروت اليومية",color=Muted,fontSize=12.sp)}
@@ -232,12 +232,13 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     "الرئيسية"->LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
      item{Text("ملخص الشبكة",color=Muted)}
      item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("إجمالي الديون",money(totalDebt),Modifier.weight(1f),Color(0xFFFF8585));Metric("مبيعات اليوم",money(daySales),Modifier.weight(1f),Teal)}}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("تحصيل اليوم",money(dayCollection),Modifier.weight(1f),Teal);Metric("العملاء",customers.size.toString(),Modifier.weight(1f))}}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("تحصيل اليوم",money(dayCollection),Modifier.weight(1f),Teal);Metric("رصيد دائن",money(totalCredit),Modifier.weight(1f),Teal)}}
+      item{Metric("عدد العملاء",customers.size.toString(),Modifier.fillMaxWidth())}
      item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("إجمالي المبيعات",money(sales.sumOf{it.total}),Modifier.weight(1f));Metric("إجمالي التحصيل",money(totalCollected),Modifier.weight(1f),Teal)}}
      item{Button(onClick={dialog="بيع"},modifier=Modifier.fillMaxWidth()){Text("＋ تسجيل بيع كروت")}}
      item{Button(onClick={dialog="تسديد"},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Panel)){Text("＋ تسجيل تسديد")}}
      item{Text("أعلى العملاء مديونية",fontWeight=FontWeight.Bold,fontSize=18.sp)}
-     items(customers.sortedByDescending{debts[it.id]?:0.0}.take(8)){c->CustomerRow(c,debts[c.id]?:0.0){selected=c.id;dialog="كشف"}}
+     items(customers.filter{(debts[it.id]?:0.0)>0.0}.sortedByDescending{debts[it.id]?:0.0}.take(8)){c->CustomerRow(c,debts[c.id]?:0.0){selected=c.id;dialog="كشف"}}
      item{Text("النسخ الاحتياطي: اضغط رمز السحابة للحفظ أو الاستعادة. اختر Google Drive من نافذة الملفات لحفظ النسخة سحابياً.",color=Muted,fontSize=11.sp)}
     }
     "العملاء"->Column{
