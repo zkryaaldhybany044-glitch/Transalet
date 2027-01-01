@@ -110,12 +110,12 @@ object FinancialDocuments {
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
             textSize = 16f
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = regularTypeface
         }
         val boldPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
             textSize = 17f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = boldTypeface
         }
 
         fun layoutFor(text: String, paint: TextPaint): StaticLayout =
