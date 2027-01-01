@@ -19,8 +19,9 @@ object InventoryAccounting {
             val trackedSales = sales.filter { it.categoryId == category.id && it.inventoryTracked }
             val received = incoming.sumOf { it.quantity }
             val sold = trackedSales.sumOf { it.quantity }
-            val averageCost = if (received > 0) incoming.sumOf { it.totalCost } / received else 0.0
             val available = received - sold
+            val remainingValue = incoming.sumOf { it.totalCost } - trackedSales.sumOf { it.quantity * it.unitCostAtSale }
+            val averageCost = if (available > 0) (remainingValue / available).coerceAtLeast(0.0) else 0.0
             CategoryInventorySummary(
                 categoryId = category.id,
                 categoryName = category.name,
