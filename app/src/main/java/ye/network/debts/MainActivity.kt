@@ -235,7 +235,58 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    if(amount>0&&amount<=outstanding){dao.addPayment(Payment(customerId=cid,amount=amount,method=method,note=note));Toast.makeText(context,"تم تسجيل التسديد",Toast.LENGTH_SHORT).show()}
    else Toast.makeText(context,"مبلغ التسديد يتجاوز الدين المتبقي",Toast.LENGTH_LONG).show()
   };dialog=""})
-  "كشف"->{val c=customers.find{it.id==selected};if(c!=null)AlertDialog(onDismissRequest={dialog=""},title={Text("كشف حساب • ${c.name}")},text={Column{Text("الرصيد الحالي: ${money(debts[c.id]?:0.0)}",color=Teal,fontWeight=FontWeight.Bold);Text("الهاتف: ${c.phone.ifBlank{"—"}}");Text("المنطقة: ${c.area.ifBlank{"—"}}");Text("عدد المبيعات: ${sales.count{it.customerId==c.id}}");Text("عدد التسديدات: ${payments.count{it.customerId==c.id}}")}},confirmButton={TextButton(onClick={dialog="تسديد"}){Text("تسجيل تسديد")}},dismissButton={TextButton(onClick={dialog=""}){Text("إغلاق")}})}
+  "كشف"->{
+   val c=customers.find{it.id==selected}
+   if(c!=null){
+    val customerSales=sales.filter{it.customerId==c.id}
+    val customerPayments=payments.filter{it.customerId==c.id}
+    val balance=debts[c.id]?:0.0
+    val history=(customerSales.map{it.createdAt to ("بيع "+it.categoryName+" × "+it.quantity+" • "+money(it.total)+" • مدفوع "+money(it.paid))}+customerPayments.map{it.createdAt to ("تسديد "+money(it.amount)+" • "+it.method)}).sortedByDescending{it.first}
+    Dialog(onDismissRequest={dialog=""}){
+     Card(modifier=Modifier.fillMaxWidth().heightIn(max=680.dp),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(22.dp)){
+      Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+       Text("كشف حساب العميل",fontSize=20.sp,fontWeight=FontWeight.Bold)
+       Text(c.name,fontSize=18.sp,color=Teal,fontWeight=FontWeight.Bold)
+       Text("الهاتف: "+c.phone.ifBlank{"—"}+" • المنطقة: "+c.area.ifBlank{"—"},color=Muted,fontSize=12.sp)
+       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Metric("الرصيد",money(balance),Modifier.weight(1f),if(balance>0)Color(0xFFFF8585) else Teal)
+        Metric("إجمالي المبيعات",money(customerSales.sumOf{it.total}),Modifier.weight(1f))
+       }
+       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Metric("المدفوع مقدماً",money(customerSales.sumOf{it.paid}),Modifier.weight(1f),Teal)
+        Metric("التسديدات",money(customerPayments.sumOf{it.amount}),Modifier.weight(1f),Teal)
+       }
+       HorizontalDivider(color=Muted.copy(alpha=.25f))
+       Text("سجل الحركات • "+history.size,fontWeight=FontWeight.Bold)
+       if(history.isEmpty())Text("لا توجد حركات مسجلة لهذا العميل.",color=Muted)
+       else LazyColumn(Modifier.heightIn(max=230.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        items(history){entry->
+         Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
+          Text(entry.second,fontSize=13.sp)
+          Text(stamp(entry.first),fontSize=11.sp,color=Muted)
+         }
+         HorizontalDivider(color=Muted.copy(alpha=.15f))
+        }
+       }
+       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        OutlinedButton(modifier=Modifier.weight(1f),onClick={
+         val body=buildCustomerStatement(c,customerSales,customerPayments,balance)
+         val send=Intent(Intent.ACTION_SEND).apply{
+          type="text/plain"
+          putExtra(Intent.EXTRA_SUBJECT,"كشف حساب "+c.name)
+          putExtra(Intent.EXTRA_TEXT,body)
+         }
+         (context as? MainActivity)?.setExternalActivityPending(true)
+         shareLauncher.launch(Intent.createChooser(send,"مشاركة كشف الحساب"))
+        }){Text("مشاركة الكشف")}
+        Button(modifier=Modifier.weight(1f),onClick={dialog="تسديد"}){Text("تسجيل تسديد")}
+       }
+       TextButton(modifier=Modifier.align(Alignment.End),onClick={dialog=""}){Text("إغلاق")}
+      }
+     }
+    }
+   }
+  }
  }
 }
 
