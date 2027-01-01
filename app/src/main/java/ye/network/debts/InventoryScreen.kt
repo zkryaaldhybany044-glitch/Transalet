@@ -52,6 +52,7 @@ internal fun InventoryScreen(
     historicalSalesCount: Int,
     onAddStock: () -> Unit,
     onExportInventory: () -> Unit,
+    onExportStockEntries: () -> Unit,
     onExportProfit: () -> Unit
 ) {
     val panel = Color(0xFF172534)
@@ -141,6 +142,10 @@ internal fun InventoryScreen(
             OutlinedButton(onClick = onExportInventory, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.FileDownload, null)
                 Text("تصدير أرصدة المخزون CSV")
+            }
+            OutlinedButton(onClick = onExportStockEntries, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.FileDownload, null)
+                Text("تصدير سجل التوريدات CSV")
             }
             OutlinedButton(onClick = onExportProfit, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.FileDownload, null)
