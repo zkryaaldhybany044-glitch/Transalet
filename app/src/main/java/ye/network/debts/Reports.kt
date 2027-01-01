@@ -268,7 +268,7 @@ private fun buildFinancialCsv(
     val rows = mutableListOf<List<String>>()
     rows += listOf("تقرير حساب الشبكة", periodName)
     rows += listOf("تاريخ التصدير", SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date()))
-    rows += emptyList()
+    rows.add(emptyList())
     rows += listOf(
         "نوع العملية", "التاريخ والوقت", "العميل", "التفاصيل", "الكمية",
         "المبلغ", "المدفوع عند البيع", "المتبقي من البيع", "طريقة الدفع", "ملاحظات"
@@ -303,7 +303,7 @@ private fun buildFinancialCsv(
         )
     }
 
-    rows += emptyList()
+    rows.add(emptyList())
     rows += listOf("ملخص الفترة", periodName)
     rows += listOf("إجمالي المبيعات", csvNumber(salesTotal))
     rows += listOf("المدفوع عند البيع", csvNumber(paidAtSale))
