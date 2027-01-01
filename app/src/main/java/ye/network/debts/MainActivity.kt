@@ -226,11 +226,18 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   val daySales=todaySales.sumOf{it.total}
   val dayCollection=todaySales.sumOf{it.paid}+todayPayments.sumOf{it.amount}
   val totalCollected=sales.sumOf{it.paid}+payments.sumOf{it.amount}
+  val inventorySummaries=remember(categories,stockEntries,sales){InventoryAccounting.summarize(categories,stockEntries,sales)}
+  val inventoryByCategory=remember(inventorySummaries){inventorySummaries.associate{it.categoryId to it.availableUnits}}
+  val trackedSales=remember(sales){sales.filter{it.inventoryTracked}}
+  val historicalSalesCount=sales.count{!it.inventoryTracked}
+  val totalInventoryValue=inventorySummaries.sumOf{it.inventoryValue}
+  val totalGrossProfit=InventoryAccounting.grossProfit(trackedSales)
+
  Scaffold(containerColor=Ink,bottomBar={
-  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","العمليات","الفئات","التقارير").forEach{label->
-   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;else->Icons.Default.SimCard},null)},label={Text(label)})
+  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","المخزون","العمليات","الفئات","التقارير").forEach{label->
+   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"المخزون"->Icons.Default.Inventory2;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;else->Icons.Default.SimCard},null)},label={Text(label)})
   }}
- },floatingActionButton={if(tab=="العملاء"||tab=="الفئات"||tab=="العمليات")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
+ },floatingActionButton={if(tab=="العملاء"||tab=="الفئات"||tab=="العمليات"||tab=="المخزون")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";"المخزون"->"مخزون";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
   Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
    Row(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
     Column{Text("حساب الشبكة",fontSize=23.sp,fontWeight=FontWeight.ExtraBold);Text("إدارة الديون والكروت اليومية",color=Muted,fontSize=12.sp)}
@@ -267,6 +274,16 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
       items(filtered){c->CustomerRow(c,debts[c.id]?:0.0){selected=c.id;dialog="كشف"}}
      }
     }
+    "المخزون"->InventoryScreen(
+     categories=categories,
+     summaries=inventorySummaries,
+     stockEntries=stockEntries,
+     trackedSales=trackedSales,
+     historicalSalesCount=historicalSalesCount,
+     onAddStock={dialog="مخزون"},
+     onExportInventory={saveCsv("inventory-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.inventoryCsv(inventorySummaries))},
+     onExportProfit={saveCsv("sales-profit-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.salesProfitCsv(sales))}
+    )
     "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
     "العمليات"->LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
      item{Text("فواتير البيع",fontWeight=FontWeight.Bold,fontSize=18.sp)}
