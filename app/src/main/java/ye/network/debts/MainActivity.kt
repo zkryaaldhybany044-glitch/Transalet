@@ -2,7 +2,7 @@ package ye.network.debts
 
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,7 +39,7 @@ private val Panel=Color(0xFF172534)
 private val Teal=Color(0xFF20B9B0)
 private val Muted=Color(0xFF9AAEBD)
 
-class MainActivity:ComponentActivity(){
+class MainActivity:FragmentActivity(){
  private var relockSession:(()->Unit)?=null
  override fun onStop(){super.onStop();relockSession?.invoke()}
  override fun onCreate(savedInstanceState:Bundle?){
