@@ -49,9 +49,13 @@ object FinancialDocuments {
         to: Long,
         sales: List<Sale>,
         payments: List<Payment>,
-        currentDebt: Double
+        currentDebt: Double,
+        currentInventoryValue: Double = 0.0
     ): List<String> {
         val totalSales = sales.sumOf { it.total }
+        val trackedSales = sales.filter { it.inventoryTracked }
+        val costOfGoods = InventoryAccounting.trackedCostOfGoods(trackedSales)
+        val grossProfit = InventoryAccounting.grossProfit(trackedSales)
         val salePayments = sales.sumOf { it.paid }
         val collections = payments.sumOf { it.amount }
         val categories = sales.groupBy { it.categoryName }
@@ -66,7 +70,11 @@ object FinancialDocuments {
             add("عدد إيصالات التسديد: ${payments.size}")
             add("التسديدات المستلمة خلال الفترة: ${money(collections)}")
             add("إجمالي التحصيل خلال الفترة: ${money(salePayments + collections)}")
+            add("تكلفة البضاعة المباعة (بعد تفعيل المخزون): ${money(costOfGoods)}")
+            add("الربح الإجمالي المحتسب: ${money(grossProfit)}")
+            add("المبيعات القديمة غير المحسوبة التكلفة: ${sales.count { !it.inventoryTracked }}")
             add("إجمالي الديون الحالية على العملاء: ${money(currentDebt)}")
+            add("قيمة المخزون الحالي: ${money(currentInventoryValue)}")
             add("----------------------------------------")
             add("المبيعات حسب فئة الكرت:")
             if (categories.isEmpty()) add("لا توجد مبيعات في الفترة المحددة.")
