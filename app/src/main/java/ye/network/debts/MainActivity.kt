@@ -40,6 +40,8 @@ private val Teal=Color(0xFF20B9B0)
 private val Muted=Color(0xFF9AAEBD)
 
 class MainActivity:ComponentActivity(){
+ private var relockSession:(()->Unit)?=null
+ override fun onStop(){super.onStop();relockSession?.invoke()}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   val db=NetworkDb.get(this)
@@ -50,6 +52,7 @@ class MainActivity:ComponentActivity(){
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel)) {
     var unlocked by remember { mutableStateOf(false) }
+    relockSession={unlocked=false}
     var hasPin by remember { mutableStateOf(PinSecurity.hasPin(this@MainActivity)) }
     var lockError by remember { mutableStateOf("") }
     val biometricAvailable=BiometricManager.from(this@MainActivity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)==BiometricManager.BIOMETRIC_SUCCESS
