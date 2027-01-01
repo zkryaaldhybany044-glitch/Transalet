@@ -124,12 +124,14 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  val categories by dao.categories().collectAsStateWithLifecycle(emptyList())
  val sales by dao.sales().collectAsStateWithLifecycle(emptyList())
  val payments by dao.payments().collectAsStateWithLifecycle(emptyList())
+ val stockEntries by dao.stockEntries().collectAsStateWithLifecycle(emptyList())
  var tab by remember{mutableStateOf("الرئيسية")}
  var dialog by remember{mutableStateOf("")}
  var selected by remember{mutableLongStateOf(0)}
  var query by remember{mutableStateOf("")}
  var pendingBackup by remember{mutableStateOf<String?>(null)}
  var pendingPdf by remember{mutableStateOf<ByteArray?>(null)}
+ var pendingCsv by remember{mutableStateOf<String?>(null)}
  var pickedContact by remember{mutableStateOf<Pair<String,String>?>(null)}
  var reportStart by remember{mutableLongStateOf(startOfMonthMillis(System.currentTimeMillis()))}
  var reportEnd by remember{mutableLongStateOf(endOfDayMillis(System.currentTimeMillis()))}
@@ -166,6 +168,21 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    }.onFailure{e->Toast.makeText(context,"تعذر إنشاء PDF: ${e.message}",Toast.LENGTH_LONG).show()}
   }
  }
+ val csvLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){uri->
+  (context as? MainActivity)?.setExternalActivityPending(false)
+  val csv=pendingCsv
+  pendingCsv=null
+  if(uri!=null&&csv!=null)scope.launch(Dispatchers.IO){
+   runCatching{context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use{it.write(csv)}?:error("تعذر فتح ملف CSV")}
+    .onSuccess{withContext(Dispatchers.Main){Toast.makeText(context,"تم حفظ ملف CSV المتوافق مع Excel",Toast.LENGTH_LONG).show()}}
+    .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"فشل حفظ CSV: ${e.message}",Toast.LENGTH_LONG).show()}}
+  }
+ }
+ val saveCsv:(String,String)->Unit={fileName,csv->
+  pendingCsv=csv
+  (context as? MainActivity)?.setExternalActivityPending(true)
+  csvLauncher.launch(fileName)
+ }
  val chooseStartDate={
   val current=Calendar.getInstance().apply{timeInMillis=reportStart}
   DatePickerDialog(context,{_,year,month,day->
@@ -195,7 +212,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    runCatching {
     val json=context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()} ?: error("تعذر قراءة الملف")
     val backup=BackupCodec.decode(json)
-    db.withTransaction { dao.restoreAll(backup.customers,backup.categories,backup.sales,backup.payments) }
+    db.withTransaction { dao.restoreAll(backup.customers,backup.categories,backup.sales,backup.payments,backup.stockEntries) }
    }.onSuccess{withContext(Dispatchers.Main){Toast.makeText(context,"تمت استعادة البيانات بنجاح",Toast.LENGTH_LONG).show()}}
     .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"تعذرت الاستعادة: ${e.message}",Toast.LENGTH_LONG).show()}}
   }
@@ -220,7 +237,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={scope.launch{
       runCatching{
-       val data=BackupPayload(dao.customers().first(),dao.categories().first(),dao.sales().first(),dao.payments().first())
+       val data=BackupPayload(dao.customers().first(),dao.categories().first(),dao.sales().first(),dao.payments().first(),dao.stockEntries().first())
        pendingBackup=BackupCodec.encode(data)
        withContext(Dispatchers.Main){backupLauncher.launch("hisab-network-backup-${SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(Date())}.json")}
       }.onFailure{e->Toast.makeText(context,"تعذر إعداد النسخة: ${e.message}",Toast.LENGTH_LONG).show()}
