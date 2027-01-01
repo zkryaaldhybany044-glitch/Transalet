@@ -84,7 +84,9 @@ object FinancialDocuments {
         }
     }
 
-    fun createPdf(title: String, reference: String, lines: List<String>): ByteArray {
+    fun createPdf(title: String, reference: String, lines: List<String>, arabicTypeface: Typeface? = null): ByteArray {
+        val regularTypeface = arabicTypeface ?: Typeface.create("sans-serif", Typeface.NORMAL)
+        val boldTypeface = Typeface.create(regularTypeface, Typeface.BOLD)
         val document = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
@@ -98,12 +100,12 @@ object FinancialDocuments {
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.rgb(12, 39, 55)
             textSize = 24f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = boldTypeface
         }
         val referencePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.DKGRAY
             textSize = 13f
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = regularTypeface
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
