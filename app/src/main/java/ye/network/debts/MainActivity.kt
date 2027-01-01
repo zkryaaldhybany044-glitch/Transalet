@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,6 +47,7 @@ private val Ink=Color(0xFF0B1420)
 private val Panel=Color(0xFF172534)
 private val Teal=Color(0xFF20B9B0)
 private val Muted=Color(0xFF9AAEBD)
+private val ArabicFontFamily=FontFamily(Font(R.font.noto_kufi_arabic,FontWeight.Normal))
 
 class MainActivity:FragmentActivity(){
  private var relockSession:(()->Unit)?=null
@@ -57,10 +59,10 @@ class MainActivity:FragmentActivity(){
   val db=NetworkDb.get(this)
   val dao=db.dao()
   lifecycleScope.launch(Dispatchers.IO) {
-   if(dao.categories().first().isEmpty()) listOf(200,300,500,600,900).forEach{dao.addCategory(CardCategory(name="كرت $it",price=it.toDouble()))}
+   if(dao.categories().first().isEmpty()) listOf(200,300,500,600,900).forEach{dao.addCategoryWithAudit(CardCategory(name="كرت $it",price=it.toDouble()))}
   }
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel), typography=Typography(defaultFontFamily=FontFamily.SansSerif)) {
+   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel), typography=Typography(defaultFontFamily=ArabicFontFamily)) {
     var unlocked by remember { mutableStateOf(false) }
     relockSession={unlocked=false}
     var hasPin by remember { mutableStateOf(PinSecurity.hasPin(this@MainActivity)) }
@@ -248,7 +250,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={scope.launch{
       runCatching{
-       val data=BackupPayload(dao.customers().first(),dao.categories().first(),dao.allSales(),dao.allPayments(),dao.allStockEntries(),dao.allAuditLogs())
+       val data=BackupPayload(dao.allCustomers(),dao.allCategories(),dao.allSales(),dao.allPayments(),dao.allStockEntries(),dao.allAuditLogs())
        pendingBackup=BackupCodec.encode(data)
        withContext(Dispatchers.Main){backupLauncher.launch("hisab-network-backup-${SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(Date())}.json")}
       }.onFailure{e->Toast.makeText(context,"تعذر إعداد النسخة: ${e.message}",Toast.LENGTH_LONG).show()}
@@ -459,9 +461,9 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    title={Text("تأكيد إلغاء العملية")},
    text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
     Text("لن تُحذف العملية من قاعدة البيانات. سيُستبعد أثرها من الحسابات والمخزون، وسيُحفظ سبب الإلغاء في سجل التعديلات.")
-    OutlinedTextField(value=voidReason,onValueChange={voidReason=it},label={Text("سبب الإلغاء (اختياري)")},modifier=Modifier.fillMaxWidth())
+    OutlinedTextField(value=voidReason,onValueChange={voidReason=it},label={Text("سبب الإلغاء *")},modifier=Modifier.fillMaxWidth())
    }},
-   confirmButton={TextButton(onClick={
+   confirmButton={TextButton(enabled=voidReason.isNotBlank(),onClick={
     val reason=voidReason.trim()
     voidTarget=null;voidReason=""
     scope.launch{
