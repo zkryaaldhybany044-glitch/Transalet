@@ -21,6 +21,8 @@ data class Payment(@PrimaryKey(autoGenerate=true) val id:Long=0,val customerId:L
  @Query("SELECT * FROM card_categories ORDER BY price") fun categories():Flow<List<CardCategory>>
  @Query("SELECT * FROM sales ORDER BY createdAt DESC") fun sales():Flow<List<Sale>>
  @Query("SELECT * FROM payments ORDER BY createdAt DESC") fun payments():Flow<List<Payment>>
+ @Query("SELECT COALESCE(SUM(total - paid), 0) FROM sales WHERE customerId = :customerId") suspend fun saleDebt(customerId:Long):Double
+ @Query("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE customerId = :customerId") suspend fun paidTotal(customerId:Long):Double
  @Insert suspend fun addCustomer(x:Customer)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertCustomers(items:List<Customer>)
  @Insert suspend fun addCategory(x:CardCategory)
@@ -38,7 +40,7 @@ data class Payment(@PrimaryKey(autoGenerate=true) val id:Long=0,val customerId:L
   insertCustomers(c); insertCategories(k); insertSales(s); insertPayments(p)
  }
 }
-@Database(entities=[Customer::class,CardCategory::class,Sale::class,Payment::class],version=1,exportSchema=true)
+@Database(entities=[Customer::class,CardCategory::class,Sale::class,Payment::class],version=1,exportSchema=false)
 abstract class NetworkDb:RoomDatabase(){
  abstract fun dao():NetworkDao
  companion object {
