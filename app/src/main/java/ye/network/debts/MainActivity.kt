@@ -1,26 +1,36 @@
 package ye.network.debts
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -32,15 +42,59 @@ private val Muted=Color(0xFF9AAEBD)
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
-  val dao=NetworkDb.get(this).dao()
-  lifecycleScope.launch {
+  val db=NetworkDb.get(this)
+  val dao=db.dao()
+  lifecycleScope.launch(Dispatchers.IO) {
    if(dao.categories().first().isEmpty()) listOf(200,300,500,600,900).forEach{dao.addCategory(CardCategory(name="كرت $it",price=it.toDouble()))}
   }
-  setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel)) { NetworkApp(dao) } }
+  setContent {
+   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel)) {
+    var unlocked by remember { mutableStateOf(false) }
+    var hasPin by remember { mutableStateOf(PinSecurity.hasPin(this@MainActivity)) }
+    var lockError by remember { mutableStateOf("") }
+    val biometricAvailable=BiometricManager.from(this@MainActivity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)==BiometricManager.BIOMETRIC_SUCCESS
+    if(unlocked) NetworkApp(db,dao,onLock={unlocked=false})
+    else LockScreen(
+     hasPin=hasPin,
+     biometricAvailable=biometricAvailable,
+     error=lockError,
+     onCreatePin={pin->PinSecurity.setPin(this@MainActivity,pin);hasPin=true;lockError="";unlocked=true},
+     onVerifyPin={pin->if(PinSecurity.verify(this@MainActivity,pin)){lockError="";unlocked=true}else lockError="رمز PIN غير صحيح"},
+     onBiometric={
+      val prompt=BiometricPrompt(this@MainActivity,ContextCompat.getMainExecutor(this@MainActivity),object:BiometricPrompt.AuthenticationCallback(){
+       override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult){unlocked=true;lockError=""}
+       override fun onAuthenticationError(errorCode:Int,errString:CharSequence){lockError=errString.toString()}
+       override fun onAuthenticationFailed(){lockError="لم يتم التعرف على البصمة، حاول مجدداً"}
+      })
+      val info=BiometricPrompt.PromptInfo.Builder().setTitle("فتح حساب الشبكة").setSubtitle("تحقق من هويتك للمتابعة").setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK).build()
+      prompt.authenticate(info)
+     }
+    )
+   }
+  }
  }
 }
 
-@Composable private fun NetworkApp(dao:NetworkDao){
+@Composable private fun LockScreen(hasPin:Boolean,biometricAvailable:Boolean,error:String,onCreatePin:(String)->Unit,onVerifyPin:(String)->Unit,onBiometric:()->Unit){
+ var pin by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
+ Column(Modifier.fillMaxSize().padding(26.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+  Icon(Icons.Default.AccountBalanceWallet,null,tint=Teal,modifier=Modifier.size(54.dp))
+  Spacer(Modifier.height(16.dp))
+  Text("حساب الشبكة",fontSize=27.sp,fontWeight=FontWeight.ExtraBold)
+  Text(if(hasPin)"أدخل رمز الحماية للمتابعة" else "أنشئ رمز PIN لحماية بياناتك",color=Muted)
+  Spacer(Modifier.height(22.dp))
+  OutlinedTextField(pin,{pin=it.filter(Char::isDigit).take(8)},modifier=Modifier.fillMaxWidth(),label={Text(if(hasPin)"رمز PIN" else "رمز PIN جديد")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
+  if(!hasPin) OutlinedTextField(confirm,{confirm=it.filter(Char::isDigit).take(8)},modifier=Modifier.fillMaxWidth().padding(top=10.dp),label={Text("تأكيد رمز PIN")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
+  if(error.isNotBlank()) Text(error,color=Color(0xFFFF8585),modifier=Modifier.padding(10.dp))
+  Button(onClick={if(hasPin)onVerifyPin(pin) else if(pin.length in 4..8 && pin==confirm)onCreatePin(pin)},enabled=if(hasPin)pin.length>=4 else pin.length in 4..8&&pin==confirm,modifier=Modifier.fillMaxWidth().padding(top=12.dp)){Text(if(hasPin)"فتح التطبيق" else "حفظ رمز الحماية")}
+  if(hasPin&&biometricAvailable) OutlinedButton(onClick=onBiometric,modifier=Modifier.fillMaxWidth().padding(top=8.dp)){Icon(Icons.Default.Fingerprint,null);Spacer(Modifier.width(8.dp));Text("فتح بالبصمة")}
+  Text("يتم حفظ رمز PIN بصيغة مشتقة ومملّحة، وليس كنص صريح.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(top=18.dp))
+ }
+}
+
+@Composable private fun NetworkApp(db:NetworkDb,dao:NetworkDao,onLock:()->Unit){
+ val context= LocalContext.current
+ val scope= androidx.compose.runtime.rememberCoroutineScope()
  val customers by dao.customers().collectAsStateWithLifecycle(emptyList())
  val categories by dao.categories().collectAsStateWithLifecycle(emptyList())
  val sales by dao.sales().collectAsStateWithLifecycle(emptyList())
@@ -49,6 +103,25 @@ class MainActivity:ComponentActivity(){
  var dialog by remember{mutableStateOf("")}
  var selected by remember{mutableLongStateOf(0)}
  var query by remember{mutableStateOf("")}
+ var pendingBackup by remember{mutableStateOf<String?>(null)}
+ val backupLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+  val json=pendingBackup
+  if(uri!=null&&json!=null) scope.launch(Dispatchers.IO){
+   runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(json)} ?: error("تعذر فتح الملف للحفظ") }
+    .onSuccess{withContext(Dispatchers.Main){Toast.makeText(context,"تم حفظ النسخة الاحتياطية",Toast.LENGTH_LONG).show()}}
+    .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"فشل الحفظ: ${e.message}",Toast.LENGTH_LONG).show()}}
+  }
+ }
+ val restoreLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null) scope.launch(Dispatchers.IO){
+   runCatching {
+    val json=context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()} ?: error("تعذر قراءة الملف")
+    val backup=BackupCodec.decode(json)
+    db.withTransaction { dao.restoreAll(backup.customers,backup.categories,backup.sales,backup.payments) }
+   }.onSuccess{withContext(Dispatchers.Main){Toast.makeText(context,"تمت استعادة البيانات بنجاح",Toast.LENGTH_LONG).show()}}
+    .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"تعذرت الاستعادة: ${e.message}",Toast.LENGTH_LONG).show()}}
+  }
+ }
  val debts=customers.associate{c->c.id to sales.filter{it.customerId==c.id}.sumOf{it.total-it.paid}-payments.filter{it.customerId==c.id}.sumOf{it.amount}}
  val totalDebt=debts.values.sum()
  val today=SimpleDateFormat("yyyyMMdd",Locale.US).format(Date())
@@ -61,7 +134,17 @@ class MainActivity:ComponentActivity(){
   Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
    Row(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
     Column{Text("حساب الشبكة",fontSize=23.sp,fontWeight=FontWeight.ExtraBold);Text("إدارة الديون والكروت اليومية",color=Muted,fontSize=12.sp)}
-    Icon(Icons.Default.AccountBalanceWallet,null,tint=Teal,modifier=Modifier.size(30.dp))
+    Row(verticalAlignment=Alignment.CenterVertically){
+     IconButton(onClick={scope.launch{
+      runCatching{
+       val data=BackupPayload(dao.customers().first(),dao.categories().first(),dao.sales().first(),dao.payments().first())
+       pendingBackup=BackupCodec.encode(data)
+       withContext(Dispatchers.Main){backupLauncher.launch("hisab-network-backup-${SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(Date())}.json")}
+      }.onFailure{e->Toast.makeText(context,"تعذر إعداد النسخة: ${e.message}",Toast.LENGTH_LONG).show()}
+     }}){Icon(Icons.Default.CloudUpload,null,tint=Teal)}
+     IconButton(onClick={restoreLauncher.launch(arrayOf("application/json","text/json"))}){Icon(Icons.Default.CloudDownload,null,tint=Teal)}
+     IconButton(onClick=onLock){Icon(Icons.Default.Lock,null,tint=Muted)}
+    }
    }
    when(tab){
     "الرئيسية"->LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -72,6 +155,7 @@ class MainActivity:ComponentActivity(){
      item{Button(onClick={dialog="تسديد"},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Panel)){Text("＋ تسجيل تسديد")}}
      item{Text("أعلى العملاء مديونية",fontWeight=FontWeight.Bold,fontSize=18.sp)}
      items(customers.sortedByDescending{debts[it.id]?:0.0}.take(8)){c->CustomerRow(c,debts[c.id]?:0.0){selected=c.id;dialog="كشف"}}
+     item{Text("النسخ الاحتياطي: اضغط رمز السحابة للحفظ أو الاستعادة. اختر Google Drive من نافذة الملفات لحفظ النسخة سحابياً.",color=Muted,fontSize=11.sp)}
     }
     "العملاء"->Column{
      OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("ابحث عن عميل")},singleLine=true)
@@ -86,12 +170,15 @@ class MainActivity:ComponentActivity(){
   }
  }
  when(dialog){
-  "عميل"->CustomerDialog(onDismiss={dialog=""},onSave={n,p,a,note->lifecycleScope.launch{dao.addCustomer(Customer(name=n,phone=p,area=a,note=note))};dialog=""})
-  "فئة"->CategoryDialog(onDismiss={dialog=""},onSave={n,p,v->lifecycleScope.launch{dao.addCategory(CardCategory(name=n,price=p,validity=v))};dialog=""})
-  "بيع"->SaleDialog(customers,categories,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note->lifecycleScope.launch{dao.addSale(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note))};dialog=""})
-  "تسديد"->PaymentDialog(customers,onDismiss={dialog=""},onSave={cid,amount,method,note->lifecycleScope.launch{val outstanding=(sales.filter{it.customerId==cid}.sumOf{it.total-it.paid}-payments.filter{it.customerId==cid}.sumOf{it.amount}).coerceAtLeast(0.0);if(amount<=outstanding)dao.addPayment(Payment(customerId=cid,amount=amount,method=method,note=note))};dialog=""})
+  "عميل"->CustomerDialog(onDismiss={dialog=""},onSave={n,p,a,note->scope.launch{dao.addCustomer(Customer(name=n,phone=p,area=a,note=note))};dialog=""})
+  "فئة"->CategoryDialog(onDismiss={dialog=""},onSave={n,p,v->scope.launch{dao.addCategory(CardCategory(name=n,price=p,validity=v))};dialog=""})
+  "بيع"->SaleDialog(customers,categories,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note->scope.launch{dao.addSale(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note))};dialog=""})
+  "تسديد"->PaymentDialog(customers,onDismiss={dialog=""},onSave={cid,amount,method,note->scope.launch{
+   val outstanding=(dao.saleDebt(cid)-dao.paidTotal(cid)).coerceAtLeast(0.0)
+   if(amount>0&&amount<=outstanding){dao.addPayment(Payment(customerId=cid,amount=amount,method=method,note=note));Toast.makeText(context,"تم تسجيل التسديد",Toast.LENGTH_SHORT).show()}
+   else Toast.makeText(context,"مبلغ التسديد يتجاوز الدين المتبقي",Toast.LENGTH_LONG).show()
+  };dialog=""})
   "كشف"->{val c=customers.find{it.id==selected};if(c!=null)AlertDialog(onDismissRequest={dialog=""},title={Text("كشف حساب • ${c.name}")},text={Column{Text("الرصيد الحالي: ${money(debts[c.id]?:0.0)}",color=Teal,fontWeight=FontWeight.Bold);Text("الهاتف: ${c.phone.ifBlank{"—"}}");Text("المنطقة: ${c.area.ifBlank{"—"}}");Text("عدد المبيعات: ${sales.count{it.customerId==c.id}}");Text("عدد التسديدات: ${payments.count{it.customerId==c.id}}")}},confirmButton={TextButton(onClick={dialog="تسديد"}){Text("تسجيل تسديد")}},dismissButton={TextButton(onClick={dialog=""}){Text("إغلاق")}})}
-  }
  }
 }
 
@@ -105,12 +192,17 @@ class MainActivity:ComponentActivity(){
 }
 @Composable private fun SaleDialog(customers:List<Customer>,categories:List<CardCategory>,onDismiss:()->Unit,onSave:(Long,CardCategory,Int,Double,Double,String)->Unit){
  var cid by remember{mutableLongStateOf(customers.firstOrNull()?.id?:0)};var catId by remember{mutableLongStateOf(categories.firstOrNull()?.id?:0)};var qty by remember{mutableStateOf("1")};var price by remember{mutableStateOf(categories.firstOrNull()?.price?.toString()?: "")};var paid by remember{mutableStateOf("0")};var note by remember{mutableStateOf("")}
- val cat=categories.find{it.id==catId};val q=qty.toIntOrNull()?:0;val p=price.toDoubleOrNull()?:0.0;val valid=customers.isNotEmpty()&&cat!=null&&q>0&&p>0&&(paid.toDoubleOrNull()?:-1.0)>=0&&(paid.toDoubleOrNull()?:Double.MAX_VALUE)<=q*p
+ val cat=categories.find{it.id==catId};val q=qty.toIntOrNull()?:0;val p=price.toDoubleOrNull()?:0.0;val paidValue=paid.toDoubleOrNull()?:-1.0
+ val valid=customers.isNotEmpty()&&cat!=null&&q>0&&p>0&&paidValue>=0&&paidValue<=q*p
  AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل بيع كروت")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
   Text("العميل");var customerMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={customerMenu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(customerMenu,{customerMenu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;customerMenu=false})}}}
   Text("فئة الكرت");var categoryMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={categoryMenu=true},modifier=Modifier.fillMaxWidth()){Text(cat?.name?:"اختر الفئة")};DropdownMenu(categoryMenu,{categoryMenu=false}){categories.forEach{DropdownMenuItem(text={Text("${it.name} • ${money(it.price)}")},onClick={catId=it.id;price=it.price.toString();categoryMenu=false})}}}
-  OutlinedTextField(qty,{qty=it},label={Text("الكمية")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number));OutlinedTextField(price,{price=it},label={Text("سعر الوحدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(paid,{paid=it},label={Text("المدفوع الآن")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم الكرت")});Text("الإجمالي: ${money(q*p)}    المتبقي: ${money((q*p-(paid.toDoubleOrNull()?:0.0)).coerceAtLeast(0.0))}",color=Teal,fontWeight=FontWeight.Bold)
- }},confirmButton={TextButton(enabled=valid,onClick={onSave(cid,cat!!,q,p,paid.toDouble(),note)}){Text("حفظ البيع")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
+  OutlinedTextField(qty,{qty=it},label={Text("الكمية")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+  OutlinedTextField(price,{price=it},label={Text("سعر الوحدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+  OutlinedTextField(paid,{paid=it},label={Text("المدفوع الآن")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+  OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم الكرت")})
+  Text("الإجمالي: ${money(q*p)}    المتبقي: ${money((q*p-paidValue.coerceAtLeast(0.0)).coerceAtLeast(0.0))}",color=Teal,fontWeight=FontWeight.Bold)
+ }},confirmButton={TextButton(enabled=valid,onClick={onSave(cid,cat!!,q,p,paidValue,note)}){Text("حفظ البيع")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
 @Composable private fun PaymentDialog(customers:List<Customer>,onDismiss:()->Unit,onSave:(Long,Double,String,String)->Unit){
  var cid by remember{mutableLongStateOf(customers.firstOrNull()?.id?:0)};var amount by remember{mutableStateOf("")};var method by remember{mutableStateOf("نقداً")};var note by remember{mutableStateOf("")};var menu by remember{mutableStateOf(false)}
