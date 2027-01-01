@@ -39,6 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 internal fun InventoryScreen(
@@ -111,6 +114,24 @@ internal fun InventoryScreen(
                         InventoryLine("متوسط تكلفة الكرت", money(item.averageUnitCost), muted)
                         InventoryLine("قيمة المتبقي", money(item.inventoryValue), teal)
                         if (item.availableUnits < 0) Text("تحذير: رصيد المخزون بالسالب، راجع قيود التوريد.", color = Color(0xFFFF8585), fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        item { Text("آخر حركات المخزون", fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+        if (stockEntries.isEmpty()) {
+            item { Text("لم يتم تسجيل توريد أو رصيد افتتاحي بعد.", color = muted, fontSize = 12.sp) }
+        } else {
+            items(stockEntries.sortedByDescending { it.createdAt }.take(10)) { entry ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(13.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(entry.categoryName + if (entry.entryType == "OPENING") " • رصيد افتتاحي" else " • توريد", fontWeight = FontWeight.Bold)
+                        InventoryLine("الكمية", entry.quantity.toString() + " كرت", teal)
+                        InventoryLine("تكلفة الوحدة", money(entry.unitCost), muted)
+                        InventoryLine("إجمالي التكلفة", money(entry.totalCost), teal)
+                        if (entry.supplier.isNotBlank()) Text("المورد: " + entry.supplier, color = muted, fontSize = 11.sp)
+                        if (entry.note.isNotBlank()) Text(entry.note, color = muted, fontSize = 11.sp)
+                        Text(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(entry.createdAt)), color = muted, fontSize = 10.sp)
                     }
                 }
             }
