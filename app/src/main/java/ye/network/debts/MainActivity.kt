@@ -341,7 +341,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
        Text(c.name,fontSize=18.sp,color=Teal,fontWeight=FontWeight.Bold)
        Text("الهاتف: "+c.phone.ifBlank{"—"}+" • المنطقة: "+c.area.ifBlank{"—"},color=Muted,fontSize=12.sp)
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Metric("الرصيد",money(balance),Modifier.weight(1f),if(balance>0)Color(0xFFFF8585) else Teal)
+        Metric(if(balance<0)"رصيد دائن" else "الرصيد",money(kotlin.math.abs(balance)),Modifier.weight(1f),if(balance>0)Color(0xFFFF8585) else Teal)
         Metric("إجمالي المبيعات",money(customerSales.sumOf{it.total}),Modifier.weight(1f))
        }
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -373,7 +373,11 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
         }){Text("مشاركة الكشف")}
         Button(modifier=Modifier.weight(1f),onClick={dialog="تسديد"}){Text("تسجيل تسديد")}
        }
-       TextButton(modifier=Modifier.align(Alignment.End),onClick={dialog=""}){Text("إغلاق")}
+       OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
+         val lines=buildCustomerStatement(c,customerSales,customerPayments,balance).lines()
+         savePdf("كشف حساب العميل","statement-customer-${c.id}.pdf",lines)
+        }){Icon(Icons.Default.PictureAsPdf,null);Spacer(Modifier.width(6.dp));Text("حفظ كشف الحساب PDF")}
+        TextButton(modifier=Modifier.align(Alignment.End),onClick={dialog=""}){Text("إغلاق")}
       }
      }
     }
@@ -416,7 +420,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل تسديد")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Box{OutlinedButton(onClick={menu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(menu,{menu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;menu=false})}}};OutlinedTextField(amount,{amount=it},label={Text("مبلغ التسديد")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(method,{method=it},label={Text("طريقة الدفع")});OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم إيصال")})}},confirmButton={TextButton(enabled=cid>0&&(amount.toDoubleOrNull()?:0.0)>0,onClick={onSave(cid,amount.toDouble(),method,note)}){Text("حفظ التسديد")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier,color:Color=Color.White){Card(modifier,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text(label,color=Muted,fontSize=12.sp);Spacer(Modifier.height(10.dp));Text(value,color=color,fontSize=20.sp,fontWeight=FontWeight.Bold)}}}
-@Composable private fun CustomerRow(c:Customer,debt:Double,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.padding(14.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Column{Text(c.name,fontWeight=FontWeight.Bold);Text(c.phone.ifBlank{c.area},color=Muted,fontSize=12.sp)};Text(money(debt),color=if(debt>0)Color(0xFFFF8585)else Teal,fontWeight=FontWeight.Bold)}}}
+@Composable private fun CustomerRow(c:Customer,debt:Double,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.padding(14.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Column{Text(c.name,fontWeight=FontWeight.Bold);Text(c.phone.ifBlank{c.area},color=Muted,fontSize=12.sp)};Text(if(debt<0)"له رصيد: "+money(kotlin.math.abs(debt)) else money(debt),color=if(debt>0)Color(0xFFFF8585)else Teal,fontWeight=FontWeight.Bold)}}}
 private fun buildCustomerStatement(customer:Customer,sales:List<Sale>,payments:List<Payment>,balance:Double):String{
  val history=(sales.map{it.createdAt to ("بيع: "+it.categoryName+" × "+it.quantity+" | الإجمالي "+money(it.total)+" | المدفوع "+money(it.paid)+" | المتبقي "+money(it.total-it.paid))}+payments.map{it.createdAt to ("تسديد: "+money(it.amount)+" | الطريقة "+it.method)}).sortedBy{it.first}
  return buildString{
@@ -433,5 +437,20 @@ private fun buildCustomerStatement(customer:Customer,sales:List<Sale>,payments:L
   history.forEach{appendLine(stamp(it.first)+" — "+it.second)}
  }
 }
+private fun startOfMonthMillis(time:Long):Long=Calendar.getInstance().apply{
+ timeInMillis=time
+ set(Calendar.DAY_OF_MONTH,1)
+ set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+}.timeInMillis
+private fun startOfDayMillis(year:Int,month:Int,day:Int):Long=Calendar.getInstance().apply{
+ set(Calendar.YEAR,year);set(Calendar.MONTH,month);set(Calendar.DAY_OF_MONTH,day)
+ set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+}.timeInMillis
+private fun endOfDayMillis(time:Long):Long=Calendar.getInstance().apply{
+ timeInMillis=time
+ set(Calendar.HOUR_OF_DAY,23);set(Calendar.MINUTE,59);set(Calendar.SECOND,59);set(Calendar.MILLISECOND,999)
+}.timeInMillis
+private fun dateLabel(time:Long)=SimpleDateFormat("yyyy/MM/dd",Locale.US).format(Date(time))
+private fun dateKey(time:Long)=SimpleDateFormat("yyyyMMdd",Locale.US).format(Date(time))
 private fun money(v:Double)=String.format(Locale.US,"%,.0f ر.ي",v)
 private fun stamp(t:Long)=SimpleDateFormat("yyyy/MM/dd  HH:mm",Locale("ar")).format(Date(t))
