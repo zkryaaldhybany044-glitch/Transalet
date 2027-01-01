@@ -176,9 +176,10 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  val chooseEndDate={
   val current=Calendar.getInstance().apply{timeInMillis=reportEnd}
   DatePickerDialog(context,{_,year,month,day->
-   val selectedDate=endOfDayMillis(startOfDayMillis(year,month,day))
+   val selectedStart=startOfDayMillis(year,month,day)
+   val selectedDate=endOfDayMillis(selectedStart)
    reportEnd=selectedDate
-   if(reportStart>reportEnd)reportStart=startOfDayMillis(reportEnd)
+   if(reportStart>reportEnd)reportStart=selectedStart
   },current.get(Calendar.YEAR),current.get(Calendar.MONTH),current.get(Calendar.DAY_OF_MONTH)).show()
  }
  val backupLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
