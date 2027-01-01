@@ -130,10 +130,10 @@ class MainActivity:FragmentActivity(){
  val today=SimpleDateFormat("yyyyMMdd",Locale.US).format(Date())
  val daySales=sales.filter{SimpleDateFormat("yyyyMMdd",Locale.US).format(Date(it.createdAt))==today}.sumOf{it.total}
  Scaffold(containerColor=Ink,bottomBar={
-  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","العمليات","الفئات").forEach{label->
+  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","العمليات","الفئات","التقارير").forEach{label->
    NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"العمليات"->Icons.Default.ReceiptLong;else->Icons.Default.SimCard},null)},label={Text(label)})
   }}
- },floatingActionButton={if(tab!="الرئيسية")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
+ },floatingActionButton={if(tab in setOf("العملاء","العمليات","الفئات"))FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
   Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
    Row(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
     Column{Text("حساب الشبكة",fontSize=23.sp,fontWeight=FontWeight.ExtraBold);Text("إدارة الديون والكروت اليومية",color=Muted,fontSize=12.sp)}
@@ -165,10 +165,11 @@ class MainActivity:FragmentActivity(){
      LazyColumn{items(customers.filter{it.name.contains(query,true)||it.phone.contains(query)}){c->CustomerRow(c,debts[c.id]?:0.0){selected=c.id;dialog="كشف"}}}
     }
     "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
-    else->LazyColumn{
+    "العمليات"->LazyColumn{
      items(sales){s->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Column(Modifier.padding(14.dp)){Text(customers.find{it.id==s.customerId}?.name?:"عميل",fontWeight=FontWeight.Bold);Text("${s.categoryName} × ${s.quantity} • ${money(s.total)}",color=Teal);Text("المدفوع ${money(s.paid)} • المتبقي ${money(s.total-s.paid)}",color=Muted,fontSize=12.sp);Text(stamp(s.createdAt),color=Muted,fontSize=11.sp);if(s.note.isNotBlank())Text(s.note,color=Muted)}}}
      items(payments){p->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Column(Modifier.padding(14.dp)){Text("تسديد • "+(customers.find{it.id==p.customerId}?.name?:"عميل"));Text(money(p.amount),color=Teal);Text("${p.method} • ${stamp(p.createdAt)}",color=Muted,fontSize=11.sp);if(p.note.isNotBlank())Text(p.note,color=Muted)}}}
     }
+    "التقارير"->ReportsScreen(sales,payments,customers,debts)
    }
   }
  }
