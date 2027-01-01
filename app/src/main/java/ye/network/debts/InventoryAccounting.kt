@@ -55,6 +55,24 @@ object InventoryAccounting {
         }
     }
 
+    fun stockEntriesCsv(entries: List<StockEntry>): String = buildString {
+        append('\uFEFF')
+        appendLine(csvRow(listOf("رقم القيد", "التاريخ", "النوع", "الفئة", "الكمية", "تكلفة الوحدة", "إجمالي التكلفة", "المورد", "ملاحظات")))
+        entries.sortedBy { it.createdAt }.forEach { entry ->
+            appendLine(csvRow(listOf(
+                "STK-" + entry.id.toString().padStart(7, '0'),
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(entry.createdAt)),
+                if (entry.entryType == "OPENING") "رصيد افتتاحي" else "توريد",
+                entry.categoryName,
+                entry.quantity,
+                decimal(entry.unitCost),
+                decimal(entry.totalCost),
+                entry.supplier,
+                entry.note
+            )))
+        }
+    }
+
     fun salesProfitCsv(sales: List<Sale>): String = buildString {
         append('\uFEFF')
         appendLine(csvRow(listOf("رقم البيع", "التاريخ", "الفئة", "الكمية", "الإيراد", "تكلفة الوحدة وقت البيع", "تكلفة البضاعة", "الربح الإجمالي", "تم احتساب التكلفة")))
