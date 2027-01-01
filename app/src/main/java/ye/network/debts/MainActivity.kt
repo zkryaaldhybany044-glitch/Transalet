@@ -356,7 +356,30 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    onSave={n,p,a,note->scope.launch{dao.addCustomer(Customer(name=n,phone=p,area=a,note=note))};dialog="";pickedContact=null}
   )
   "فئة"->CategoryDialog(onDismiss={dialog=""},onSave={n,p,v->scope.launch{dao.addCategory(CardCategory(name=n,price=p,validity=v))};dialog=""})
-  "بيع"->SaleDialog(customers,categories,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note->scope.launch{dao.addSale(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note))};dialog=""})
+  "مخزون"->StockEntryDialog(
+   categories=categories,
+   onDismiss={dialog=""},
+   onSave={cat,quantity,unitCost,entryType,supplier,note->
+    scope.launch{
+     runCatching{
+      dao.addStockEntry(StockEntry(categoryId=cat.id,categoryName=cat.name,quantity=quantity,unitCost=unitCost,totalCost=quantity*unitCost,entryType=entryType,supplier=supplier,note=note))
+     }.onSuccess{Toast.makeText(context,"تم تحديث المخزون بنجاح",Toast.LENGTH_SHORT).show()}
+      .onFailure{e->Toast.makeText(context,"تعذر حفظ المخزون: ${e.message}",Toast.LENGTH_LONG).show()}
+    }
+    dialog=""
+   }
+  )
+  "بيع"->SaleDialog(customers,categories,inventoryByCategory,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note->
+   scope.launch{
+    runCatching{dao.addSaleWithInventory(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note))}
+     .onSuccess{result->when(result){
+      is InventorySaleResult.Saved->Toast.makeText(context,"تم تسجيل البيع • المتبقي في المخزون: ${result.remainingStock}",Toast.LENGTH_SHORT).show()
+      is InventorySaleResult.InsufficientStock->Toast.makeText(context,"الكمية المطلوبة أكبر من المخزون المتاح (${result.available} كرت)",Toast.LENGTH_LONG).show()
+     }}
+     .onFailure{e->Toast.makeText(context,"تعذر تسجيل البيع: ${e.message}",Toast.LENGTH_LONG).show()}
+   }
+   dialog=""
+  })
   "تسديد"->PaymentDialog(customers,onDismiss={dialog=""},onSave={cid,amount,method,note->scope.launch{
    val outstanding=(dao.saleDebt(cid)-dao.paidTotal(cid)).coerceAtLeast(0.0)
    if(amount>0&&amount<=outstanding){dao.addPayment(Payment(customerId=cid,amount=amount,method=method,note=note));Toast.makeText(context,"تم تسجيل التسديد",Toast.LENGTH_SHORT).show()}
@@ -436,14 +459,17 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var validity by remember{mutableStateOf("")}
  AlertDialog(onDismissRequest=onDismiss,title={Text("إضافة فئة كرت")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("اسم الفئة")});OutlinedTextField(price,{price=it},label={Text("السعر بالريال اليمني")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(validity,{validity=it},label={Text("مدة الصلاحية")})}},confirmButton={TextButton(enabled=name.isNotBlank()&&(price.toDoubleOrNull()?:0.0)>0,onClick={onSave(name,price.toDouble(),validity)}){Text("حفظ")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
-@Composable private fun SaleDialog(customers:List<Customer>,categories:List<CardCategory>,onDismiss:()->Unit,onSave:(Long,CardCategory,Int,Double,Double,String)->Unit){
+@Composable private fun SaleDialog(customers:List<Customer>,categories:List<CardCategory>,stockByCategory:Map<Long,Int>,onDismiss:()->Unit,onSave:(Long,CardCategory,Int,Double,Double,String)->Unit){
  var cid by remember{mutableLongStateOf(customers.firstOrNull()?.id?:0)};var catId by remember{mutableLongStateOf(categories.firstOrNull()?.id?:0)};var qty by remember{mutableStateOf("1")};var price by remember{mutableStateOf(categories.firstOrNull()?.price?.toString()?: "")};var paid by remember{mutableStateOf("0")};var note by remember{mutableStateOf("")}
  val cat=categories.find{it.id==catId};val q=qty.toIntOrNull()?:0;val p=price.toDoubleOrNull()?:0.0;val paidValue=paid.toDoubleOrNull()?:-1.0
- val valid=customers.isNotEmpty()&&cat!=null&&q>0&&p>0&&paidValue>=0&&paidValue<=q*p
+ val available=cat?.let{stockByCategory[it.id]?:0}?:0
+ val valid=customers.isNotEmpty()&&cat!=null&&q>0&&q<=available&&p>0&&paidValue>=0&&paidValue<=q*p
  AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل بيع كروت")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
   Text("العميل");var customerMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={customerMenu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(customerMenu,{customerMenu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;customerMenu=false})}}}
   Text("فئة الكرت");var categoryMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={categoryMenu=true},modifier=Modifier.fillMaxWidth()){Text(cat?.name?:"اختر الفئة")};DropdownMenu(categoryMenu,{categoryMenu=false}){categories.forEach{DropdownMenuItem(text={Text("${it.name} • ${money(it.price)}")},onClick={catId=it.id;price=it.price.toString();categoryMenu=false})}}}
+  Text("المخزون المتاح: ${available} كرت",color=if(available>0)Teal else Color(0xFFFF8585),fontWeight=FontWeight.Bold)
   OutlinedTextField(qty,{qty=it},label={Text("الكمية")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+  if(q>available&&q>0)Text("الكمية المطلوبة تتجاوز المخزون المتاح.",color=Color(0xFFFF8585),fontSize=12.sp)
   OutlinedTextField(price,{price=it},label={Text("سعر الوحدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
   OutlinedTextField(paid,{paid=it},label={Text("المدفوع الآن")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
   OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم الكرت")})
