@@ -250,10 +250,58 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
      }
     }
     "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
-    else->LazyColumn{
-     items(sales){s->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Column(Modifier.padding(14.dp)){Text(customers.find{it.id==s.customerId}?.name?:"عميل",fontWeight=FontWeight.Bold);Text("${s.categoryName} × ${s.quantity} • ${money(s.total)}",color=Teal);Text("المدفوع ${money(s.paid)} • المتبقي ${money(s.total-s.paid)}",color=Muted,fontSize=12.sp);Text(stamp(s.createdAt),color=Muted,fontSize=11.sp);if(s.note.isNotBlank())Text(s.note,color=Muted)}}}
-     items(payments){p->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Column(Modifier.padding(14.dp)){Text("تسديد • "+(customers.find{it.id==p.customerId}?.name?:"عميل"));Text(money(p.amount),color=Teal);Text("${p.method} • ${stamp(p.createdAt)}",color=Muted,fontSize=11.sp);if(p.note.isNotBlank())Text(p.note,color=Muted)}}}
+    "العمليات"->LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
+     item{Text("فواتير البيع",fontWeight=FontWeight.Bold,fontSize=18.sp)}
+     if(sales.isEmpty())item{Text("لا توجد مبيعات مسجلة بعد.",color=Muted)}
+     items(sales){sale->
+      val customer=customers.find{it.id==sale.customerId}
+      Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth()){
+       Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+        Text(customer?.name?:"عميل",fontWeight=FontWeight.Bold)
+        Text("${sale.categoryName} × ${sale.quantity} • ${money(sale.total)}",color=Teal)
+        Text("المدفوع عند البيع ${money(sale.paid)} • المتبقي عند البيع ${money(sale.total-sale.paid)}",color=Muted,fontSize=12.sp)
+        Text("فاتورة: ${FinancialDocuments.invoiceNumber(sale)} • ${stamp(sale.createdAt)}",color=Muted,fontSize=11.sp)
+        OutlinedButton(onClick={savePdf("فاتورة بيع","invoice-${FinancialDocuments.invoiceNumber(sale)}.pdf",FinancialDocuments.invoiceLines(sale,customer))},modifier=Modifier.fillMaxWidth()){
+         Icon(Icons.Default.PictureAsPdf,null);Spacer(Modifier.width(6.dp));Text("حفظ الفاتورة PDF للطباعة")
+        }
+       }
+      }
+     }
+     item{Text("إيصالات التسديد",fontWeight=FontWeight.Bold,fontSize=18.sp,modifier=Modifier.padding(top=10.dp))}
+     if(payments.isEmpty())item{Text("لا توجد تسديدات مسجلة بعد.",color=Muted)}
+     items(payments){payment->
+      val customer=customers.find{it.id==payment.customerId}
+      Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth()){
+       Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+        Text(customer?.name?.let{"تسديد • $it"}?:"تسديد • عميل",fontWeight=FontWeight.Bold)
+        Text(money(payment.amount),color=Teal,fontWeight=FontWeight.Bold)
+        Text("${payment.method} • ${stamp(payment.createdAt)}",color=Muted,fontSize=12.sp)
+        Text("إيصال: ${FinancialDocuments.receiptNumber(payment)}",color=Muted,fontSize=11.sp)
+        if(payment.note.isNotBlank())Text(payment.note,color=Muted)
+        OutlinedButton(onClick={savePdf("إيصال تسديد","receipt-${FinancialDocuments.receiptNumber(payment)}.pdf",FinancialDocuments.receiptLines(payment,customer))},modifier=Modifier.fillMaxWidth()){
+         Icon(Icons.Default.PictureAsPdf,null);Spacer(Modifier.width(6.dp));Text("حفظ الإيصال PDF للطباعة")
+        }
+       }
+      }
+     }
     }
+    "التقارير"->FinancialReportsScreen(
+     allSales=sales,
+     allPayments=payments,
+     startDate=reportStart,
+     endDate=reportEnd,
+     startLabel=dateLabel(reportStart),
+     endLabel=dateLabel(reportEnd),
+     currentDebt=totalDebt,
+     onChooseStart=chooseStartDate,
+     onChooseEnd=chooseEndDate,
+     onExport={
+      val periodSales=sales.filter{it.createdAt>=reportStart&&it.createdAt<=reportEnd}
+      val periodPayments=payments.filter{it.createdAt>=reportStart&&it.createdAt<=reportEnd}
+      val report=FinancialDocuments.reportLines(reportStart,reportEnd,periodSales,periodPayments,totalDebt)
+      savePdf("التقرير المالي","financial-report-${dateKey(reportStart)}-${dateKey(reportEnd)}.pdf",report)
+     }
+    )
    }
   }
  }
