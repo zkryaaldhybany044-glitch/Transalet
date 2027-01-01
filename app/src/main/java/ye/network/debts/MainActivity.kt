@@ -166,7 +166,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   scope.launch{
    runCatching{withContext(Dispatchers.Default){
     val reference=lines.firstOrNull().orEmpty()
-    FinancialDocuments.createPdf(title,reference,lines.drop(1))
+    FinancialDocuments.createPdf(title,reference,lines.drop(1),context.resources.getFont(R.font.noto_kufi_arabic))
    }}.onSuccess{bytes->
     pendingPdf=bytes
     (context as? MainActivity)?.setExternalActivityPending(true)
