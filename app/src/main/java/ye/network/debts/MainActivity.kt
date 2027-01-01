@@ -325,5 +325,21 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
 }
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier,color:Color=Color.White){Card(modifier,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text(label,color=Muted,fontSize=12.sp);Spacer(Modifier.height(10.dp));Text(value,color=color,fontSize=20.sp,fontWeight=FontWeight.Bold)}}}
 @Composable private fun CustomerRow(c:Customer,debt:Double,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.padding(14.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Column{Text(c.name,fontWeight=FontWeight.Bold);Text(c.phone.ifBlank{c.area},color=Muted,fontSize=12.sp)};Text(money(debt),color=if(debt>0)Color(0xFFFF8585)else Teal,fontWeight=FontWeight.Bold)}}}
+private fun buildCustomerStatement(customer:Customer,sales:List<Sale>,payments:List<Payment>,balance:Double):String{
+ val history=(sales.map{it.createdAt to ("بيع: "+it.categoryName+" × "+it.quantity+" | الإجمالي "+money(it.total)+" | المدفوع "+money(it.paid)+" | المتبقي "+money(it.total-it.paid))}+payments.map{it.createdAt to ("تسديد: "+money(it.amount)+" | الطريقة "+it.method)}).sortedBy{it.first}
+ return buildString{
+  appendLine("كشف حساب العميل")
+  appendLine("الاسم: "+customer.name)
+  appendLine("الهاتف: "+customer.phone.ifBlank{"—"})
+  appendLine("المنطقة: "+customer.area.ifBlank{"—"})
+  appendLine("إجمالي المبيعات: "+money(sales.sumOf{it.total}))
+  appendLine("المدفوع مقدماً: "+money(sales.sumOf{it.paid}))
+  appendLine("إجمالي التسديدات: "+money(payments.sumOf{it.amount}))
+  appendLine("الرصيد المتبقي: "+money(balance))
+  appendLine("")
+  appendLine("تفاصيل الحركات:")
+  history.forEach{appendLine(stamp(it.first)+" — "+it.second)}
+ }
+}
 private fun money(v:Double)=String.format(Locale.US,"%,.0f ر.ي",v)
 private fun stamp(t:Long)=SimpleDateFormat("yyyy/MM/dd  HH:mm",Locale("ar")).format(Date(t))
