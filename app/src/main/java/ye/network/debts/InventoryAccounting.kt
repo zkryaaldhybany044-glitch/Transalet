@@ -97,7 +97,7 @@ object InventoryAccounting {
 
     private fun csvRow(values: List<Any?>): String = values.joinToString(",") { raw ->
         val value = raw?.toString().orEmpty()
-        val guarded = if (value.startsWith("=") || value.startsWith("+") || value.startsWith("-") || value.startsWith("@")) "'$value" else value
+        val guarded = if (value.toDoubleOrNull() == null && (value.startsWith("=") || value.startsWith("+") || value.startsWith("-") || value.startsWith("@"))) "'$value" else value
         "\"" + guarded.replace("\"", "\"\"") + "\""
     }
 }
