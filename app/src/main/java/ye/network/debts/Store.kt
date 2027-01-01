@@ -59,7 +59,7 @@ sealed class InventorySaleResult {
  @Query("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE customerId = :customerId") suspend fun paidTotal(customerId:Long):Double
  @Query("SELECT COALESCE(SUM(quantity), 0) FROM stock_entries WHERE categoryId = :categoryId") suspend fun inboundStock(categoryId:Long):Int
  @Query("SELECT COALESCE(SUM(quantity), 0) FROM sales WHERE categoryId = :categoryId AND inventoryTracked = 1") suspend fun trackedSalesQuantity(categoryId:Long):Int
- @Query("SELECT CASE WHEN COALESCE(SUM(quantity),0) > 0 THEN COALESCE(SUM(totalCost),0) / SUM(quantity) ELSE 0 END FROM stock_entries WHERE categoryId = :categoryId") suspend fun weightedAverageCost(categoryId:Long):Double
+ @Query("SELECT CASE WHEN ((SELECT COALESCE(SUM(quantity),0) FROM stock_entries WHERE categoryId = :categoryId) - (SELECT COALESCE(SUM(quantity),0) FROM sales WHERE categoryId = :categoryId AND inventoryTracked = 1)) > 0 THEN ((SELECT COALESCE(SUM(totalCost),0) FROM stock_entries WHERE categoryId = :categoryId) - (SELECT COALESCE(SUM(quantity * unitCostAtSale),0) FROM sales WHERE categoryId = :categoryId AND inventoryTracked = 1)) / ((SELECT COALESCE(SUM(quantity),0) FROM stock_entries WHERE categoryId = :categoryId) - (SELECT COALESCE(SUM(quantity),0) FROM sales WHERE categoryId = :categoryId AND inventoryTracked = 1)) ELSE 0 END") suspend fun weightedAverageCost(categoryId:Long):Double
  @Insert suspend fun addCustomer(x:Customer)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertCustomers(items:List<Customer>)
  @Insert suspend fun addCategory(x:CardCategory)
