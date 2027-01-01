@@ -33,6 +33,7 @@ internal fun FinancialReportsScreen(
     startLabel: String,
     endLabel: String,
     currentDebt: Double,
+    currentInventoryValue: Double,
     onChooseStart: () -> Unit,
     onChooseEnd: () -> Unit,
     onExport: () -> Unit
@@ -47,6 +48,9 @@ internal fun FinancialReportsScreen(
     val paidAtSale = periodSales.sumOf { it.paid }
     val receipts = periodPayments.sumOf { it.amount }
     val collection = paidAtSale + receipts
+    val trackedSales = periodSales.filter { it.inventoryTracked }
+    val costOfGoods = InventoryAccounting.trackedCostOfGoods(trackedSales)
+    val grossProfit = InventoryAccounting.grossProfit(trackedSales)
     val categories = remember(periodSales) {
         periodSales.groupBy { it.categoryName }
             .mapValues { item -> item.value.sumOf { sale -> sale.total } }
@@ -92,6 +96,12 @@ internal fun FinancialReportsScreen(
             }
         }
         item {
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                ReportMetric("تكلفة المباع", money(costOfGoods), Modifier.weight(1f), Color.White, panel)
+                ReportMetric("الربح الإجمالي", money(grossProfit), Modifier.weight(1f), if (grossProfit >= 0) teal else Color(0xFFFF8585), panel)
+            }
+        }
+        item {
             Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("تفاصيل التحصيل", fontWeight = FontWeight.Bold)
@@ -99,7 +109,9 @@ internal fun FinancialReportsScreen(
                     ReportLine("التسديدات المستلمة", money(receipts), teal)
                     ReportLine("إجمالي التحصيل في الفترة", money(collection), teal)
                     ReportLine("الديون الحالية على العملاء", money(currentDebt), Color(0xFFFF8585))
-                    Text("الديون الحالية تشمل كل الفترات، وليست ديون هذه الفترة فقط.", color = muted, fontSize = 11.sp)
+                    ReportLine("قيمة المخزون الحالي", money(currentInventoryValue), teal)
+                    ReportLine("مبيعات قديمة غير محسوبة التكلفة", periodSales.count { !it.inventoryTracked }.toString(), muted)
+                    Text("الربح الإجمالي محسوب فقط للمبيعات التي سُجلت بعد تفعيل المخزون. الديون الحالية تشمل كل الفترات.", color = muted, fontSize = 11.sp)
                 }
             }
         }
