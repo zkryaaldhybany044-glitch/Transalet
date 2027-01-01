@@ -22,17 +22,27 @@ data class Payment(@PrimaryKey(autoGenerate=true) val id:Long=0,val customerId:L
  @Query("SELECT * FROM sales ORDER BY createdAt DESC") fun sales():Flow<List<Sale>>
  @Query("SELECT * FROM payments ORDER BY createdAt DESC") fun payments():Flow<List<Payment>>
  @Insert suspend fun addCustomer(x:Customer)
- @Update suspend fun updateCustomer(x:Customer)
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertCustomers(items:List<Customer>)
  @Insert suspend fun addCategory(x:CardCategory)
- @Update suspend fun updateCategory(x:CardCategory)
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertCategories(items:List<CardCategory>)
  @Insert suspend fun addSale(x:Sale)
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertSales(items:List<Sale>)
  @Insert suspend fun addPayment(x:Payment)
- @Query("SELECT COALESCE(SUM(total-paid),0) FROM sales WHERE customerId=:id") suspend fun saleDebt(id:Long):Double
- @Query("SELECT COALESCE(SUM(amount),0) FROM payments WHERE customerId=:id") suspend fun paidTotal(id:Long):Double
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertPayments(items:List<Payment>)
+ @Query("DELETE FROM customers") suspend fun clearCustomers()
+ @Query("DELETE FROM card_categories") suspend fun clearCategories()
+ @Query("DELETE FROM sales") suspend fun clearSales()
+ @Query("DELETE FROM payments") suspend fun clearPayments()
+ @Transaction suspend fun restoreAll(c:List<Customer>,k:List<CardCategory>,s:List<Sale>,p:List<Payment>) {
+  clearPayments(); clearSales(); clearCustomers(); clearCategories()
+  insertCustomers(c); insertCategories(k); insertSales(s); insertPayments(p)
+ }
 }
 @Database(entities=[Customer::class,CardCategory::class,Sale::class,Payment::class],version=1,exportSchema=true)
-abstract class NetworkDb:RoomDatabase(){abstract fun dao():NetworkDao
- companion object { @Volatile private var INSTANCE:NetworkDb?=null
- fun get(context:Context)=INSTANCE?:synchronized(this){INSTANCE?:Room.databaseBuilder(context.applicationContext,NetworkDb::class.java,"network-debts.db").build().also{INSTANCE=it}}
+abstract class NetworkDb:RoomDatabase(){
+ abstract fun dao():NetworkDao
+ companion object {
+  @Volatile private var INSTANCE:NetworkDb?=null
+  fun get(context:Context)=INSTANCE?:synchronized(this){INSTANCE?:Room.databaseBuilder(context.applicationContext,NetworkDb::class.java,"network-debts.db").build().also{INSTANCE=it}}
  }
 }
