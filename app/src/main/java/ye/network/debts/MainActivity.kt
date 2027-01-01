@@ -328,6 +328,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
      startLabel=dateLabel(reportStart),
      endLabel=dateLabel(reportEnd),
      currentDebt=totalDebt,
+     currentInventoryValue=totalInventoryValue,
      onChooseStart=chooseStartDate,
      onChooseEnd=chooseEndDate,
      onExport={
