@@ -47,7 +47,7 @@ object BackupCodec {
         val categories = mutableListOf<CardCategory>()
         root.getJSONArray("categories").toListOf { o -> categories += CardCategory(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.optString("validity"),o.optBoolean("active",true)) }
         val sales = mutableListOf<Sale>()
-        root.getJSONArray("sales").toListOf { o -> sales += Sale(o.getLong("id"),o.getLong("customerId"),o.getLong("categoryId"),o.getString("categoryName"),o.getDouble("unitPrice"),o.getInt("quantity"),o.getDouble("total"),o.getDouble("paid"),o.optString("note"),o.optLong("createdAt")) }
+        root.getJSONArray("sales").toListOf { o -> sales += Sale(o.getLong("id"),o.getLong("customerId"),o.getLong("categoryId"),o.getString("categoryName"),o.getDouble("unitPrice"),o.getInt("quantity"),o.getDouble("total"),o.getDouble("paid"),o.optString("note"),o.optLong("createdAt"),if(schemaVersion>=2)o.optDouble("unitCostAtSale",0.0) else 0.0,if(schemaVersion>=2)o.optBoolean("inventoryTracked",false) else false) }
         val payments = mutableListOf<Payment>()
         root.getJSONArray("payments").toListOf { o -> payments += Payment(o.getLong("id"),o.getLong("customerId"),o.getDouble("amount"),o.optString("method","نقداً"),o.optString("note"),o.optLong("createdAt")) }
         val stockEntries = mutableListOf<StockEntry>()
