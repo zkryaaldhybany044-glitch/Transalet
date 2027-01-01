@@ -199,7 +199,11 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     }
     "العملاء"->Column{
      OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("ابحث عن عميل")},singleLine=true)
-     LazyColumn{items(customers.filter{it.name.contains(query,true)||it.phone.contains(query)}){c->CustomerRow(c,debts[c.id]?:0.0){selected=c.id;dialog="كشف"}}}
+     LazyColumn{
+      val filtered=customers.filter{it.name.contains(query,true)||it.phone.contains(query)}
+      if(filtered.isEmpty())item{Text(if(query.isBlank())"لا يوجد عملاء بعد. اضغط + لإضافة أول عميل." else "لا توجد نتائج مطابقة.",color=Muted,modifier=Modifier.padding(18.dp))}
+      items(filtered){c->CustomerRow(c,debts[c.id]?:0.0){selected=c.id;dialog="كشف"}}
+     }
     }
     "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
     else->LazyColumn{
@@ -210,7 +214,20 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   }
  }
  when(dialog){
-  "عميل"->CustomerDialog(onDismiss={dialog=""},onSave={n,p,a,note->scope.launch{dao.addCustomer(Customer(name=n,phone=p,area=a,note=note))};dialog=""})
+  "عميل"->CustomerDialog(
+   importedContact=pickedContact,
+   onPickContact={
+    runCatching{
+     (context as? MainActivity)?.setExternalActivityPending(true)
+     contactPicker.launch(Intent(Intent.ACTION_PICK,ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+    }.onFailure{
+     (context as? MainActivity)?.setExternalActivityPending(false)
+     Toast.makeText(context,"تعذر فتح جهات الاتصال على هذا الجهاز",Toast.LENGTH_LONG).show()
+    }
+   },
+   onDismiss={dialog="";pickedContact=null},
+   onSave={n,p,a,note->scope.launch{dao.addCustomer(Customer(name=n,phone=p,area=a,note=note))};dialog="";pickedContact=null}
+  )
   "فئة"->CategoryDialog(onDismiss={dialog=""},onSave={n,p,v->scope.launch{dao.addCategory(CardCategory(name=n,price=p,validity=v))};dialog=""})
   "بيع"->SaleDialog(customers,categories,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note->scope.launch{dao.addSale(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note))};dialog=""})
   "تسديد"->PaymentDialog(customers,onDismiss={dialog=""},onSave={cid,amount,method,note->scope.launch{
@@ -222,9 +239,16 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  }
 }
 
-@Composable private fun CustomerDialog(onDismiss:()->Unit,onSave:(String,String,String,String)->Unit){
+@Composable private fun CustomerDialog(importedContact:Pair<String,String>?,onPickContact:()->Unit,onDismiss:()->Unit,onSave:(String,String,String,String)->Unit){
  var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var area by remember{mutableStateOf("")};var note by remember{mutableStateOf("")}
- AlertDialog(onDismissRequest=onDismiss,title={Text("إضافة عميل")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("اسم العميل *")},singleLine=true);OutlinedTextField(phone,{phone=it},label={Text("رقم الهاتف")},singleLine=true);OutlinedTextField(area,{area=it},label={Text("المنطقة")},singleLine=true);OutlinedTextField(note,{note=it},label={Text("ملاحظات")})}},confirmButton={TextButton(enabled=name.isNotBlank(),onClick={onSave(name.trim(),phone,area,note)}){Text("حفظ")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
+ LaunchedEffect(importedContact){importedContact?.let{name=it.first;phone=it.second}}
+ AlertDialog(onDismissRequest=onDismiss,title={Text("إضافة عميل")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+  OutlinedButton(onClick=onPickContact,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PersonSearch,null);Spacer(Modifier.width(8.dp));Text("اختيار من جهات الاتصال")}
+  OutlinedTextField(name,{name=it},label={Text("اسم العميل *")},singleLine=true,modifier=Modifier.fillMaxWidth())
+  OutlinedTextField(phone,{phone=it},label={Text("رقم الهاتف")},singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
+  OutlinedTextField(area,{area=it},label={Text("المنطقة")},singleLine=true,modifier=Modifier.fillMaxWidth())
+  OutlinedTextField(note,{note=it},label={Text("ملاحظات")},modifier=Modifier.fillMaxWidth())
+ }},confirmButton={TextButton(enabled=name.isNotBlank(),onClick={onSave(name.trim(),phone.trim(),area.trim(),note.trim())}){Text("حفظ العميل")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
 @Composable private fun CategoryDialog(onDismiss:()->Unit,onSave:(String,Double,String)->Unit){
  var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var validity by remember{mutableStateOf("")}
