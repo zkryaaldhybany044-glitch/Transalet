@@ -282,6 +282,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
      historicalSalesCount=historicalSalesCount,
      onAddStock={dialog="مخزون"},
      onExportInventory={saveCsv("inventory-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.inventoryCsv(inventorySummaries))},
+     onExportStockEntries={saveCsv("stock-entries-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.stockEntriesCsv(stockEntries))},
      onExportProfit={saveCsv("sales-profit-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.salesProfitCsv(sales))}
     )
     "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
