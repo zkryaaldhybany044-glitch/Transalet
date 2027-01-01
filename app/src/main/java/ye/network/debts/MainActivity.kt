@@ -97,7 +97,7 @@ class MainActivity:ComponentActivity(){
 
 @Composable private fun CustomerDialog(onDismiss:()->Unit,onSave:(String,String,String,String)->Unit){
  var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var area by remember{mutableStateOf("")};var note by remember{mutableStateOf("")}
- AlertDialog(onDismissRequest=onDismiss,title={Text("إضافة عميل")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("اسم العميل *")},singleLine=true);OutlinedTextField(phone,{phone=it},label={Text("رقم الهاتف")},singleLine=true);OutlinedTextField(area,{area=it},label={Text("المنطقة")},singleLine=true);OutlinedTextField(note,{note=it},label={Text("ملاحظات"))}},confirmButton={TextButton(enabled=name.isNotBlank(),onClick={onSave(name.trim(),phone,area,note)}){Text("حفظ")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
+ AlertDialog(onDismissRequest=onDismiss,title={Text("إضافة عميل")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("اسم العميل *")},singleLine=true);OutlinedTextField(phone,{phone=it},label={Text("رقم الهاتف")},singleLine=true);OutlinedTextField(area,{area=it},label={Text("المنطقة")},singleLine=true);OutlinedTextField(note,{note=it},label={Text("ملاحظات")})}},confirmButton={TextButton(enabled=name.isNotBlank(),onClick={onSave(name.trim(),phone,area,note)}){Text("حفظ")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
 @Composable private fun CategoryDialog(onDismiss:()->Unit,onSave:(String,Double,String)->Unit){
  var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var validity by remember{mutableStateOf("")}
