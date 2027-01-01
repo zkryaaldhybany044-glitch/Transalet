@@ -1,6 +1,8 @@
 package ye.network.debts
 
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 
 data class CategoryInventorySummary(
     val categoryId: Long,
@@ -61,7 +63,7 @@ object InventoryAccounting {
             val profit = if (sale.inventoryTracked) sale.total - (cost ?: 0.0) else null
             appendLine(csvRow(listOf(
                 "SAL-" + sale.id.toString().padStart(7, '0'),
-                sale.createdAt,
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(sale.createdAt)),
                 sale.categoryName,
                 sale.quantity,
                 decimal(sale.total),
