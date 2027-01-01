@@ -28,6 +28,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
@@ -59,7 +60,7 @@ class MainActivity:FragmentActivity(){
    if(dao.categories().first().isEmpty()) listOf(200,300,500,600,900).forEach{dao.addCategory(CardCategory(name="كرت $it",price=it.toDouble()))}
   }
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel)) {
+   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel), typography=Typography(defaultFontFamily=FontFamily.SansSerif)) {
     var unlocked by remember { mutableStateOf(false) }
     relockSession={unlocked=false}
     var hasPin by remember { mutableStateOf(PinSecurity.hasPin(this@MainActivity)) }
@@ -125,6 +126,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  val sales by dao.sales().collectAsStateWithLifecycle(emptyList())
  val payments by dao.payments().collectAsStateWithLifecycle(emptyList())
  val stockEntries by dao.stockEntries().collectAsStateWithLifecycle(emptyList())
+ val auditLogs by dao.auditLogs().collectAsStateWithLifecycle(emptyList())
  var tab by remember{mutableStateOf("الرئيسية")}
  var dialog by remember{mutableStateOf("")}
  var selected by remember{mutableLongStateOf(0)}
@@ -132,6 +134,8 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  var pendingBackup by remember{mutableStateOf<String?>(null)}
  var pendingPdf by remember{mutableStateOf<ByteArray?>(null)}
  var pendingCsv by remember{mutableStateOf<String?>(null)}
+ var voidTarget by remember{mutableStateOf<Pair<String,Long>?>(null)}
+ var voidReason by remember{mutableStateOf("")}
  var pickedContact by remember{mutableStateOf<Pair<String,String>?>(null)}
  var reportStart by remember{mutableLongStateOf(startOfMonthMillis(System.currentTimeMillis()))}
  var reportEnd by remember{mutableLongStateOf(endOfDayMillis(System.currentTimeMillis()))}
@@ -212,7 +216,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    runCatching {
     val json=context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()} ?: error("تعذر قراءة الملف")
     val backup=BackupCodec.decode(json)
-    db.withTransaction { dao.restoreAll(backup.customers,backup.categories,backup.sales,backup.payments,backup.stockEntries) }
+    db.withTransaction { dao.restoreAll(backup.customers,backup.categories,backup.sales,backup.payments,backup.stockEntries,backup.auditLogs) }
    }.onSuccess{withContext(Dispatchers.Main){Toast.makeText(context,"تمت استعادة البيانات بنجاح",Toast.LENGTH_LONG).show()}}
     .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"تعذرت الاستعادة: ${e.message}",Toast.LENGTH_LONG).show()}}
   }
@@ -234,8 +238,8 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   val totalGrossProfit=InventoryAccounting.grossProfit(trackedSales)
 
  Scaffold(containerColor=Ink,bottomBar={
-  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","المخزون","العمليات","الفئات","التقارير").forEach{label->
-   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"المخزون"->Icons.Default.Inventory2;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;else->Icons.Default.SimCard},null)},label={Text(label)})
+  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","المخزون","العمليات","الفئات","التقارير","السجل").forEach{label->
+   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"المخزون"->Icons.Default.Inventory2;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;"السجل"->Icons.Default.History;else->Icons.Default.SimCard},null)},label={Text(label)})
   }}
  },floatingActionButton={if(tab=="العملاء"||tab=="الفئات"||tab=="العمليات"||tab=="المخزون")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";"المخزون"->"مخزون";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
   Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
@@ -244,7 +248,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={scope.launch{
       runCatching{
-       val data=BackupPayload(dao.customers().first(),dao.categories().first(),dao.sales().first(),dao.payments().first(),dao.stockEntries().first())
+       val data=BackupPayload(dao.customers().first(),dao.categories().first(),dao.allSales(),dao.allPayments(),dao.allStockEntries(),dao.allAuditLogs())
        pendingBackup=BackupCodec.encode(data)
        withContext(Dispatchers.Main){backupLauncher.launch("hisab-network-backup-${SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(Date())}.json")}
       }.onFailure{e->Toast.makeText(context,"تعذر إعداد النسخة: ${e.message}",Toast.LENGTH_LONG).show()}
@@ -281,10 +285,12 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
      trackedSales=trackedSales,
      historicalSalesCount=historicalSalesCount,
      onAddStock={dialog="مخزون"},
+     onVoidStockEntry={id->voidTarget="STOCK" to id},
      onExportInventory={saveCsv("inventory-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.inventoryCsv(inventorySummaries))},
      onExportStockEntries={saveCsv("stock-entries-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.stockEntriesCsv(stockEntries))},
      onExportProfit={saveCsv("sales-profit-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.salesProfitCsv(sales))}
     )
+    "السجل"->AuditLogScreen(auditLogs,onExport={saveCsv("audit-log-${dateKey(System.currentTimeMillis())}.csv",AuditLogCsv.encode(auditLogs))})
     "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
     "العمليات"->LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
      item{Text("فواتير البيع",fontWeight=FontWeight.Bold,fontSize=18.sp)}
@@ -300,6 +306,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
         OutlinedButton(onClick={savePdf("فاتورة بيع","invoice-${FinancialDocuments.invoiceNumber(sale)}.pdf",FinancialDocuments.invoiceLines(sale,customer))},modifier=Modifier.fillMaxWidth()){
          Icon(Icons.Default.PictureAsPdf,null);Spacer(Modifier.width(6.dp));Text("حفظ الفاتورة PDF للطباعة")
         }
+        OutlinedButton(onClick={voidTarget="SALE" to sale.id},modifier=Modifier.fillMaxWidth()){Text("إلغاء الفاتورة مع الاحتفاظ بالسجل") }
        }
       }
      }
@@ -317,6 +324,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
         OutlinedButton(onClick={savePdf("إيصال تسديد","receipt-${FinancialDocuments.receiptNumber(payment)}.pdf",FinancialDocuments.receiptLines(payment,customer))},modifier=Modifier.fillMaxWidth()){
          Icon(Icons.Default.PictureAsPdf,null);Spacer(Modifier.width(6.dp));Text("حفظ الإيصال PDF للطباعة")
         }
+        OutlinedButton(onClick={voidTarget="PAYMENT" to payment.id},modifier=Modifier.fillMaxWidth()){Text("إلغاء الإيصال مع الاحتفاظ بالسجل") }
        }
       }
      }
@@ -355,16 +363,16 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     }
    },
    onDismiss={dialog="";pickedContact=null},
-   onSave={n,p,a,note->scope.launch{dao.addCustomer(Customer(name=n,phone=p,area=a,note=note))};dialog="";pickedContact=null}
+   onSave={n,p,a,note->scope.launch{runCatching{dao.addCustomerWithAudit(Customer(name=n,phone=p,area=a,note=note))}.onFailure{e->Toast.makeText(context,"تعذر حفظ العميل: ${e.message}",Toast.LENGTH_LONG).show()}};dialog="";pickedContact=null}
   )
-  "فئة"->CategoryDialog(onDismiss={dialog=""},onSave={n,p,v->scope.launch{dao.addCategory(CardCategory(name=n,price=p,validity=v))};dialog=""})
+  "فئة"->CategoryDialog(onDismiss={dialog=""},onSave={n,p,v->scope.launch{runCatching{dao.addCategoryWithAudit(CardCategory(name=n,price=p,validity=v))}.onFailure{e->Toast.makeText(context,"تعذر حفظ الفئة: ${e.message}",Toast.LENGTH_LONG).show()}};dialog=""})
   "مخزون"->StockEntryDialog(
    categories=categories,
    onDismiss={dialog=""},
    onSave={cat,quantity,unitCost,entryType,supplier,note->
     scope.launch{
      runCatching{
-      dao.addStockEntry(StockEntry(categoryId=cat.id,categoryName=cat.name,quantity=quantity,unitCost=unitCost,totalCost=quantity*unitCost,entryType=entryType,supplier=supplier,note=note))
+      dao.addStockEntryWithAudit(StockEntry(categoryId=cat.id,categoryName=cat.name,quantity=quantity,unitCost=unitCost,totalCost=quantity*unitCost,entryType=entryType,supplier=supplier,note=note))
      }.onSuccess{Toast.makeText(context,"تم تحديث المخزون بنجاح",Toast.LENGTH_SHORT).show()}
       .onFailure{e->Toast.makeText(context,"تعذر حفظ المخزون: ${e.message}",Toast.LENGTH_LONG).show()}
     }
@@ -383,9 +391,9 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    dialog=""
   })
   "تسديد"->PaymentDialog(customers,onDismiss={dialog=""},onSave={cid,amount,method,note->scope.launch{
-   val outstanding=(dao.saleDebt(cid)-dao.paidTotal(cid)).coerceAtLeast(0.0)
-   if(amount>0&&amount<=outstanding){dao.addPayment(Payment(customerId=cid,amount=amount,method=method,note=note));Toast.makeText(context,"تم تسجيل التسديد",Toast.LENGTH_SHORT).show()}
-   else Toast.makeText(context,"مبلغ التسديد يتجاوز الدين المتبقي",Toast.LENGTH_LONG).show()
+   runCatching{dao.addPaymentWithAudit(Payment(customerId=cid,amount=amount,method=method,note=note))}
+    .onSuccess{saved->Toast.makeText(context,if(saved)"تم تسجيل التسديد" else "مبلغ التسديد يتجاوز الدين المتبقي",Toast.LENGTH_LONG).show()}
+    .onFailure{e->Toast.makeText(context,"تعذر تسجيل التسديد: ${e.message}",Toast.LENGTH_LONG).show()}
   };dialog=""})
   "كشف"->{
    val c=customers.find{it.id==selected}
@@ -443,6 +451,38 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     }
    }
   }
+ }
+ if(voidTarget!=null){
+  val target=voidTarget!!
+  AlertDialog(
+   onDismissRequest={voidTarget=null;voidReason=""},
+   title={Text("تأكيد إلغاء العملية")},
+   text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Text("لن تُحذف العملية من قاعدة البيانات. سيُستبعد أثرها من الحسابات والمخزون، وسيُحفظ سبب الإلغاء في سجل التعديلات.")
+    OutlinedTextField(value=voidReason,onValueChange={voidReason=it},label={Text("سبب الإلغاء (اختياري)")},modifier=Modifier.fillMaxWidth())
+   }},
+   confirmButton={TextButton(onClick={
+    val reason=voidReason.trim()
+    voidTarget=null;voidReason=""
+    scope.launch{
+     runCatching{
+      when(target.first){
+       "SALE"->dao.voidSale(target.second,reason)
+       "PAYMENT"->dao.voidPayment(target.second,reason)
+       "STOCK"->dao.voidStockEntry(target.second,reason)
+       else->false
+      }
+     }.onSuccess{success->
+      Toast.makeText(context,when{
+       success->"تم الإلغاء وحفظ الأثر في السجل"
+       target.first=="STOCK"->"لا يمكن إلغاء القيد: الكمية مرتبطة بمبيعات قائمة"
+       else->"العملية ملغاة مسبقاً أو غير موجودة"
+      },Toast.LENGTH_LONG).show()
+     }.onFailure{e->Toast.makeText(context,"تعذر الإلغاء: ${e.message}",Toast.LENGTH_LONG).show()}
+    }
+   }){Text("تأكيد الإلغاء")}},
+   dismissButton={TextButton(onClick={voidTarget=null;voidReason=""}){Text("تراجع")}}
+  )
  }
 }
 
