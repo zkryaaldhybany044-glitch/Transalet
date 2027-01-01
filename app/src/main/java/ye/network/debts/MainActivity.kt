@@ -1,6 +1,11 @@
 package ye.network.debts
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
@@ -41,7 +46,9 @@ private val Muted=Color(0xFF9AAEBD)
 
 class MainActivity:FragmentActivity(){
  private var relockSession:(()->Unit)?=null
- override fun onStop(){super.onStop();relockSession?.invoke()}
+ private var externalActivityPending=false
+ fun setExternalActivityPending(pending:Boolean){externalActivityPending=pending}
+ override fun onStop(){super.onStop();if(!externalActivityPending)relockSession?.invoke()}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   val db=NetworkDb.get(this)
@@ -78,6 +85,19 @@ class MainActivity:FragmentActivity(){
  }
 }
 
+private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
+ val cursor=context.contentResolver.query(uri,arrayOf(ContactsContract.Contacts.DISPLAY_NAME,ContactsContract.CommonDataKinds.Phone.NUMBER),null,null,null)?:return null
+ return cursor.use{
+  if(!it.moveToFirst()) null else {
+   val ni=it.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+   val pi=it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+   val name=if(ni>=0)it.getString(ni).orEmpty() else ""
+   val phone=if(pi>=0)it.getString(pi).orEmpty() else ""
+   if(name.isBlank())null else name to phone
+  }
+ }
+}
+
 @Composable private fun LockScreen(hasPin:Boolean,biometricAvailable:Boolean,error:String,onCreatePin:(String)->Unit,onVerifyPin:(String)->Unit,onBiometric:()->Unit){
  var pin by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
  Column(Modifier.fillMaxSize().padding(26.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
@@ -107,6 +127,18 @@ class MainActivity:FragmentActivity(){
  var selected by remember{mutableLongStateOf(0)}
  var query by remember{mutableStateOf("")}
  var pendingBackup by remember{mutableStateOf<String?>(null)}
+ var pickedContact by remember{mutableStateOf<Pair<String,String>?>(null)}
+ val contactPicker=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+  (context as? MainActivity)?.setExternalActivityPending(false)
+  val uri=if(result.resultCode==Activity.RESULT_OK)result.data?.data else null
+  if(uri!=null){
+   val picked=runCatching{readPickedPhone(context,uri)}.getOrNull()
+   if(picked!=null)pickedContact=picked else Toast.makeText(context,"تعذر قراءة جهة الاتصال المختارة",Toast.LENGTH_LONG).show()
+  }
+ }
+ val shareLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){
+  (context as? MainActivity)?.setExternalActivityPending(false)
+ }
  val backupLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   val json=pendingBackup
   if(uri!=null&&json!=null) scope.launch(Dispatchers.IO){
