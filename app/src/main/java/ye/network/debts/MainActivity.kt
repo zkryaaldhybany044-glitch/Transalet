@@ -62,7 +62,8 @@ class MainActivity:FragmentActivity(){
    if(dao.categories().first().isEmpty()) listOf(200,300,500,600,900).forEach{dao.addCategoryWithAudit(CardCategory(name="كرت $it",price=it.toDouble()))}
   }
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel), typography=Typography(defaultFontFamily=ArabicFontFamily)) {
+   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel), typography=Typography()) {
+    CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontFamily=ArabicFontFamily)) {
     var unlocked by remember { mutableStateOf(false) }
     relockSession={unlocked=false}
     var hasPin by remember { mutableStateOf(PinSecurity.hasPin(this@MainActivity)) }
@@ -85,6 +86,7 @@ class MainActivity:FragmentActivity(){
       prompt.authenticate(info)
      }
     )
+    }
    }
   }
  }
