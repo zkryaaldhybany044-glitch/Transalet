@@ -54,8 +54,7 @@ internal fun InventoryScreen(
     onVoidStockEntry: (Long) -> Unit,
     onExportInventory: () -> Unit,
     onExportStockEntries: () -> Unit,
-    onExportProfit: () -> Unit,
-    onVoidStock: (StockEntry) -> Unit
+    onExportProfit: () -> Unit
 ) {
     val panel = Color(0xFF172534)
     val teal = Color(0xFF20B9B0)
@@ -135,7 +134,6 @@ internal fun InventoryScreen(
                         if (entry.supplier.isNotBlank()) Text("المورد: " + entry.supplier, color = muted, fontSize = 11.sp)
                         if (entry.note.isNotBlank()) Text(entry.note, color = muted, fontSize = 11.sp)
                         Text(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(entry.createdAt)), color = muted, fontSize = 10.sp)
-                        OutlinedButton(onClick = { onVoidStock(entry) }, modifier = Modifier.fillMaxWidth()) { Text("إلغاء قيد المخزون") }
                         OutlinedButton(onClick = { onVoidStockEntry(entry.id) }, modifier = Modifier.fillMaxWidth()) { Text("إلغاء قيد المخزون مع حفظ أثره") }
                     }
                 }
