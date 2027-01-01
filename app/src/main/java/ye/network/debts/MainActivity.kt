@@ -157,10 +157,14 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"تعذرت الاستعادة: ${e.message}",Toast.LENGTH_LONG).show()}}
   }
  }
- val debts=customers.associate{c->c.id to sales.filter{it.customerId==c.id}.sumOf{it.total-it.paid}-payments.filter{it.customerId==c.id}.sumOf{it.amount}}
- val totalDebt=debts.values.sum()
- val today=SimpleDateFormat("yyyyMMdd",Locale.US).format(Date())
- val daySales=sales.filter{SimpleDateFormat("yyyyMMdd",Locale.US).format(Date(it.createdAt))==today}.sumOf{it.total}
+ val debts=customers.associate{c->c.id to (sales.filter{it.customerId==c.id}.sumOf{it.total-it.paid}-payments.filter{it.customerId==c.id}.sumOf{it.amount}).coerceAtLeast(0.0)}
+  val totalDebt=debts.values.sum()
+  val today=SimpleDateFormat("yyyyMMdd",Locale.US).format(Date())
+  val todaySales=sales.filter{SimpleDateFormat("yyyyMMdd",Locale.US).format(Date(it.createdAt))==today}
+  val todayPayments=payments.filter{SimpleDateFormat("yyyyMMdd",Locale.US).format(Date(it.createdAt))==today}
+  val daySales=todaySales.sumOf{it.total}
+  val dayCollection=todaySales.sumOf{it.paid}+todayPayments.sumOf{it.amount}
+  val totalCollected=sales.sumOf{it.paid}+payments.sumOf{it.amount}
  Scaffold(containerColor=Ink,bottomBar={
   NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","العمليات","الفئات").forEach{label->
    NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"العمليات"->Icons.Default.ReceiptLong;else->Icons.Default.SimCard},null)},label={Text(label)})
@@ -185,7 +189,8 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     "الرئيسية"->LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
      item{Text("ملخص الشبكة",color=Muted)}
      item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("إجمالي الديون",money(totalDebt),Modifier.weight(1f),Color(0xFFFF8585));Metric("مبيعات اليوم",money(daySales),Modifier.weight(1f),Teal)}}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("العملاء",customers.size.toString(),Modifier.weight(1f));Metric("عمليات البيع",sales.size.toString(),Modifier.weight(1f))}}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("تحصيل اليوم",money(dayCollection),Modifier.weight(1f),Teal);Metric("العملاء",customers.size.toString(),Modifier.weight(1f))}}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("إجمالي المبيعات",money(sales.sumOf{it.total}),Modifier.weight(1f));Metric("إجمالي التحصيل",money(totalCollected),Modifier.weight(1f),Teal)}}
      item{Button(onClick={dialog="بيع"},modifier=Modifier.fillMaxWidth()){Text("＋ تسجيل بيع كروت")}}
      item{Button(onClick={dialog="تسديد"},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Panel)){Text("＋ تسجيل تسديد")}}
      item{Text("أعلى العملاء مديونية",fontWeight=FontWeight.Bold,fontSize=18.sp)}
