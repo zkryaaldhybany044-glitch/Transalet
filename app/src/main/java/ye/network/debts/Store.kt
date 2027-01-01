@@ -141,8 +141,9 @@ sealed class InventorySaleResult {
  }
  @Transaction suspend fun voidStockEntry(id:Long,reason:String):Boolean {
   val old=stockEntryById(id)?:return false; if(old.voided)return false
-  val available=inboundStock(old.categoryId)-trackedSalesQuantity(old.categoryId)
-  if(available<old.quantity)return false
+  // A weighted-average sale consumes value across the category inventory pool.
+  // Once a sale exists, voiding an individual receipt could distort historical COGS.
+  if(trackedSalesQuantity(old.categoryId)>0)return false
   val at=System.currentTimeMillis(); if(markStockEntryVoided(id,at,reason)!=1)return false
   val updated=old.copy(voided=true,voidedAt=at,voidReason=reason)
   addAuditLog(AuditLog(entityType="مخزون",entityId=id,action="VOID",summary="إلغاء قيد المخزون #"+id+" • "+reason,oldValue=stockAuditJson(old),newValue=stockAuditJson(updated),createdAt=at))
