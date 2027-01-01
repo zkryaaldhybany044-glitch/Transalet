@@ -1,6 +1,7 @@
 package ye.network.debts
 
 import android.app.Activity
+import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -128,7 +129,10 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  var selected by remember{mutableLongStateOf(0)}
  var query by remember{mutableStateOf("")}
  var pendingBackup by remember{mutableStateOf<String?>(null)}
+ var pendingPdf by remember{mutableStateOf<ByteArray?>(null)}
  var pickedContact by remember{mutableStateOf<Pair<String,String>?>(null)}
+ var reportStart by remember{mutableLongStateOf(startOfMonthMillis(System.currentTimeMillis()))}
+ var reportEnd by remember{mutableLongStateOf(endOfDayMillis(System.currentTimeMillis()))}
  val contactPicker=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
   (context as? MainActivity)?.setExternalActivityPending(false)
   val uri=if(result.resultCode==Activity.RESULT_OK)result.data?.data else null
@@ -139,6 +143,43 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  }
  val shareLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){
   (context as? MainActivity)?.setExternalActivityPending(false)
+ }
+ val pdfLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){uri->
+  (context as? MainActivity)?.setExternalActivityPending(false)
+  val bytes=pendingPdf
+  pendingPdf=null
+  if(uri!=null&&bytes!=null)scope.launch(Dispatchers.IO){
+   runCatching{context.contentResolver.openOutputStream(uri)?.use{it.write(bytes)}?:error("تعذر فتح ملف PDF")}
+    .onSuccess{withContext(Dispatchers.Main){Toast.makeText(context,"تم حفظ ملف PDF",Toast.LENGTH_LONG).show()}}
+    .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"فشل حفظ PDF: ${e.message}",Toast.LENGTH_LONG).show()}}
+  }
+ }
+ val savePdf:(String,String,List<String>)->Unit={title,fileName,lines->
+  scope.launch{
+   runCatching{withContext(Dispatchers.Default){
+    val reference=lines.firstOrNull().orEmpty()
+    FinancialDocuments.createPdf(title,reference,lines.drop(1))
+   }}.onSuccess{bytes->
+    pendingPdf=bytes
+    (context as? MainActivity)?.setExternalActivityPending(true)
+    pdfLauncher.launch(fileName)
+   }.onFailure{e->Toast.makeText(context,"تعذر إنشاء PDF: ${e.message}",Toast.LENGTH_LONG).show()}
+  }
+ }
+ val chooseStartDate={
+  val current=Calendar.getInstance().apply{timeInMillis=reportStart}
+  DatePickerDialog(context,{_,year,month,day->
+   reportStart=startOfDayMillis(year,month,day)
+   if(reportEnd<reportStart)reportEnd=endOfDayMillis(reportStart)
+  },current.get(Calendar.YEAR),current.get(Calendar.MONTH),current.get(Calendar.DAY_OF_MONTH)).show()
+ }
+ val chooseEndDate={
+  val current=Calendar.getInstance().apply{timeInMillis=reportEnd}
+  DatePickerDialog(context,{_,year,month,day->
+   val selectedDate=endOfDayMillis(startOfDayMillis(year,month,day))
+   reportEnd=selectedDate
+   if(reportStart>reportEnd)reportStart=startOfDayMillis(reportEnd)
+  },current.get(Calendar.YEAR),current.get(Calendar.MONTH),current.get(Calendar.DAY_OF_MONTH)).show()
  }
  val backupLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   val json=pendingBackup
@@ -158,8 +199,9 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"تعذرت الاستعادة: ${e.message}",Toast.LENGTH_LONG).show()}}
   }
  }
- val debts=customers.associate{c->c.id to (sales.filter{it.customerId==c.id}.sumOf{it.total-it.paid}-payments.filter{it.customerId==c.id}.sumOf{it.amount}).coerceAtLeast(0.0)}
-  val totalDebt=debts.values.sum()
+ val debts=customers.associate{c->c.id to (sales.filter{it.customerId==c.id}.sumOf{it.total-it.paid}-payments.filter{it.customerId==c.id}.sumOf{it.amount})}
+  val totalDebt=debts.values.filter{it>0.0}.sum()
+  val totalCredit=debts.values.filter{it<0.0}.sumOf{kotlin.math.abs(it)}
   val today=SimpleDateFormat("yyyyMMdd",Locale.US).format(Date())
   val todaySales=sales.filter{SimpleDateFormat("yyyyMMdd",Locale.US).format(Date(it.createdAt))==today}
   val todayPayments=payments.filter{SimpleDateFormat("yyyyMMdd",Locale.US).format(Date(it.createdAt))==today}
