@@ -61,7 +61,12 @@ class MainActivity:FragmentActivity(){
   val db=NetworkDb.get(this)
   val dao=db.dao()
   lifecycleScope.launch(Dispatchers.IO) {
-   if(dao.categories().first().isEmpty()) listOf(100,200,500,1000).forEach{dao.addCategoryWithAudit(CardCategory(name="كرت $it",price=it.toDouble()))}
+   val existing=dao.allCategories()
+   if(existing.isEmpty()) listOf(100,200,500,1000).forEach{dao.addCategoryWithAudit(CardCategory(name="كرت $it",price=it.toDouble()))}
+   else {
+    existing.filter{(it.name=="كرت 300"&&it.price==300.0)||(it.name=="كرت 600"&&it.price==600.0)||(it.name=="كرت 900"&&it.price==900.0)}.forEach{dao.updateCategoryEntity(it.copy(active=false))}
+    listOf(100,200,500,1000).forEach{price->if(existing.none{it.active&&it.price==price.toDouble()})dao.addCategoryWithAudit(CardCategory(name="كرت $price",price=price.toDouble()))}
+   }
   }
   setContent {
    var darkTheme by rememberSaveable { mutableStateOf(getSharedPreferences("network_app_settings",Context.MODE_PRIVATE).getBoolean("dark_theme",true)) }
@@ -395,7 +400,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   )
   "فئة"->CategoryDialog(onDismiss={dialog=""},onSave={n,p,v->scope.launch{runCatching{dao.addCategoryWithAudit(CardCategory(name=n,price=p,validity=v))}.onFailure{e->Toast.makeText(context,"تعذر حفظ الفئة: ${e.message}",Toast.LENGTH_LONG).show()}};dialog=""})
   "مخزون"->StockEntryDialog(
-   categories=categories,
+   categories=categories.filter{it.active},
    onDismiss={dialog=""},
    onSave={cat,quantity,unitCost,entryType,supplier,note->
     scope.launch{
@@ -407,7 +412,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     dialog=""
    }
   )
-  "بيع"->SaleDialog(customers,categories,inventoryByCategory,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note,createdAt->
+  "بيع"->SaleDialog(customers,categories.filter{it.active},inventoryByCategory,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note,createdAt->
    scope.launch{
     runCatching{dao.addSaleWithInventory(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note,createdAt=createdAt))}
      .onSuccess{result->when(result){
@@ -497,7 +502,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  }
  if(editingSale!=null){
   val target=editingSale!!
-  SaleDialog(customers,categories,inventoryByCategory,onDismiss={editingSale=null},initial=target,onSave={cid,cat,qty,price,paid,note,date->
+  SaleDialog(customers,categories.filter{it.active||it.id==target.categoryId},inventoryByCategory,onDismiss={editingSale=null},initial=target,onSave={cid,cat,qty,price,paid,note,date->
    editingSale=null
    val updated=target.copy(customerId=cid,categoryId=cat.id,categoryName=cat.name,quantity=qty,unitPrice=price,total=qty*price,paid=paid,note=note,createdAt=date)
    scope.launch{runCatching{dao.editSaleWithAudit(updated)}.onSuccess{ok->Toast.makeText(context,if(ok)"تم تعديل العملية" else "تعذر التعديل؛ تحقق من المخزون والمبالغ",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذر تعديل العملية: "+e.message,Toast.LENGTH_LONG).show()}}
