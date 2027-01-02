@@ -48,8 +48,8 @@ data class AuditLog(
 @Entity(tableName="stored_cards",indices=[Index(value=["categoryId","code"],unique=true)])
 data class StoredCard(
  @PrimaryKey(autoGenerate=true) val id:Long=0,val categoryId:Long,val categoryName:String,val code:String,
- val status:String="AVAILABLE",val customerId:Long?=null,val saleId:Long?=null,
- val createdAt:Long=System.currentTimeMillis(),val sentAt:Long=0L
+ @ColumnInfo(defaultValue="\'AVAILABLE\'") val status:String="AVAILABLE",val customerId:Long?=null,val saleId:Long?=null,
+ val createdAt:Long=System.currentTimeMillis(),@ColumnInfo(defaultValue="0") val sentAt:Long=0L
 )
 sealed class InventorySaleResult {
  data class Saved(val saleId:Long,val unitCost:Double,val remainingStock:Int):InventorySaleResult()
