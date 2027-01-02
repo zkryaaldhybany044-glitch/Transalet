@@ -113,7 +113,7 @@ internal fun StoredCardsScreen(
             Button(onClick = { showSend = true }, enabled = selectedIds.isNotEmpty(), modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Send, null)
                 Spacer(Modifier.width(5.dp))
-                Text("إرسال المحدد (\${selectedIds.size})")
+                Text("إرسال المحدد (${selectedIds.size})")
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -144,7 +144,7 @@ internal fun StoredCardsScreen(
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(card.code, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(if (card.status == "AVAILABLE") "متاح للإرسال" else "أُرسل إلى \${customers.find { it.id == card.customerId }?.name ?: "عميل"}", color = muted, fontSize = 11.sp)
+                                Text(if (card.status == "AVAILABLE") "متاح للإرسال" else "أُرسل إلى ${customers.find { it.id == card.customerId }?.name ?: "عميل"}", color = muted, fontSize = 11.sp)
                             }
                             Text(if (card.status == "AVAILABLE") "متاح" else "مُرسل", color = if (card.status == "AVAILABLE") Color(0xFF20B9B0) else muted, fontSize = 11.sp)
                         }
@@ -182,7 +182,7 @@ private fun ImportStoredCardsDialog(category: CardCategory, onDismiss: () -> Uni
     val normalizedCount = codes.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.distinct().count()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة كروت • \${category.name}") },
+        title = { Text("إضافة كروت • ${category.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ألصق رقم كل كرت في سطر مستقل. الأرقام المكررة ضمن الفئة نفسها لن تُضاف مرتين.", fontSize = 12.sp)
@@ -236,7 +236,7 @@ private fun SendStoredCardsDialog(
                         }
                     }
                 }
-                Text("قيمة الكروت: \${money(total)}", color = Color(0xFF20B9B0), fontWeight = FontWeight.Bold)
+                Text("قيمة الكروت: ${money(total)}", color = Color(0xFF20B9B0), fontWeight = FontWeight.Bold)
                 OutlinedTextField(paidText, { paidText = it }, label = { Text("المبلغ المدفوع الآن") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("ملاحظات") }, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = {
@@ -248,7 +248,7 @@ private fun SendStoredCardsDialog(
                         }.timeInMillis
                     }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
                 }, modifier = Modifier.fillMaxWidth()) {
-                    Text("تاريخ الإرسال: \${SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(createdAt))}")
+                    Text("تاريخ الإرسال: ${SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(createdAt))}")
                 }
             }
         },
