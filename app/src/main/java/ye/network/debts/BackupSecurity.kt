@@ -8,24 +8,25 @@ import javax.crypto.spec.PBEKeySpec
 
 data class BackupPayload(
  val customers:List<Customer>,val categories:List<CardCategory>,val sales:List<Sale>,val payments:List<Payment>,
- val stockEntries:List<StockEntry> = emptyList(),val auditLogs:List<AuditLog> = emptyList()
+ val stockEntries:List<StockEntry> = emptyList(),val auditLogs:List<AuditLog> = emptyList(),val storedCards:List<StoredCard> = emptyList()
 )
 object BackupCodec {
  fun encode(payload:BackupPayload):String {
-  val root=JSONObject().put("app","HisabAlShabaka").put("schemaVersion",3)
+  val root=JSONObject().put("app","HisabAlShabaka").put("schemaVersion",4)
   root.put("customers",JSONArray().apply{payload.customers.forEach{put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("area",it.area).put("note",it.note).put("createdAt",it.createdAt))}})
   root.put("categories",JSONArray().apply{payload.categories.forEach{put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("validity",it.validity).put("active",it.active))}})
   root.put("sales",JSONArray().apply{payload.sales.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("categoryId",it.categoryId).put("categoryName",it.categoryName).put("unitPrice",it.unitPrice).put("quantity",it.quantity).put("total",it.total).put("paid",it.paid).put("note",it.note).put("createdAt",it.createdAt).put("unitCostAtSale",it.unitCostAtSale).put("inventoryTracked",it.inventoryTracked).put("voided",it.voided).put("voidedAt",it.voidedAt).put("voidReason",it.voidReason))}})
   root.put("payments",JSONArray().apply{payload.payments.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("amount",it.amount).put("method",it.method).put("note",it.note).put("createdAt",it.createdAt).put("voided",it.voided).put("voidedAt",it.voidedAt).put("voidReason",it.voidReason))}})
   root.put("stockEntries",JSONArray().apply{payload.stockEntries.forEach{put(JSONObject().put("id",it.id).put("categoryId",it.categoryId).put("categoryName",it.categoryName).put("quantity",it.quantity).put("unitCost",it.unitCost).put("totalCost",it.totalCost).put("entryType",it.entryType).put("supplier",it.supplier).put("note",it.note).put("createdAt",it.createdAt).put("voided",it.voided).put("voidedAt",it.voidedAt).put("voidReason",it.voidReason))}})
   root.put("auditLogs",JSONArray().apply{payload.auditLogs.forEach{put(JSONObject().put("id",it.id).put("entityType",it.entityType).put("entityId",it.entityId).put("action",it.action).put("summary",it.summary).put("oldValue",it.oldValue).put("newValue",it.newValue).put("createdAt",it.createdAt))}})
+  root.put("storedCards",JSONArray().apply{payload.storedCards.forEach{put(JSONObject().put("id",it.id).put("categoryId",it.categoryId).put("categoryName",it.categoryName).put("code",it.code).put("status",it.status).put("customerId",it.customerId).put("saleId",it.saleId).put("createdAt",it.createdAt).put("sentAt",it.sentAt))}})
   return root.toString(2)
  }
  fun decode(json:String):BackupPayload {
   val root=JSONObject(json)
   require(root.optString("app")=="HisabAlShabaka"){"ملف النسخة ليس لحساب الشبكة"}
   val schema=root.optInt("schemaVersion",1)
-  require(schema in 1..3){"إصدار النسخة الاحتياطية غير مدعوم"}
+  require(schema in 1..4){"إصدار النسخة الاحتياطية غير مدعوم"}
   fun JSONArray.each(block:(JSONObject)->Unit){for(i in 0 until length())block(getJSONObject(i))}
   val customers=mutableListOf<Customer>()
   root.getJSONArray("customers").each{o->customers+=Customer(o.getLong("id"),o.getString("name"),o.optString("phone"),o.optString("area"),o.optString("note"),o.optLong("createdAt"))}
@@ -42,7 +43,10 @@ object BackupCodec {
   require(customers.map{it.id}.toSet().size==customers.size){"توجد معرفات عملاء مكررة"}
   require(stocks.all{it.quantity>0&&it.unitCost>=0.0&&it.totalCost>=0.0}){"توجد بيانات مخزون غير صالحة"}
   require(sales.all{it.quantity>0&&it.total>=0.0&&it.paid>=0.0}){"توجد بيانات مبيعات غير صالحة"}
-  return BackupPayload(customers,categories,sales,payments,stocks,audit)
+  val cards=mutableListOf<StoredCard>()
+  if(schema>=4)root.optJSONArray("storedCards")?.each{o->cards+=StoredCard(o.getLong("id"),o.getLong("categoryId"),o.getString("categoryName"),o.getString("code"),o.optString("status","AVAILABLE"),if(o.isNull("customerId"))null else o.optLong("customerId"),if(o.isNull("saleId"))null else o.optLong("saleId"),o.optLong("createdAt"),o.optLong("sentAt"))}
+  require(cards.map{it.id}.toSet().size==cards.size){"توجد معرفات كروت مكررة"}
+  return BackupPayload(customers,categories,sales,payments,stocks,audit,cards)
  }
 }
 object PinSecurity {
