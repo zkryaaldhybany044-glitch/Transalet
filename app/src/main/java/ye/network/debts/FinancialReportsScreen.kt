@@ -92,13 +92,13 @@ internal fun FinancialReportsScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                ReportMetric("عمليات البيع", periodSales.size.toString(), Modifier.weight(1f), Color.White, panel)
-                ReportMetric("إيصالات التسديد", periodPayments.size.toString(), Modifier.weight(1f), Color.White, panel)
+                ReportMetric("عمليات البيع", periodSales.size.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, panel)
+                ReportMetric("إيصالات التسديد", periodPayments.size.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, panel)
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                ReportMetric("تكلفة المباع", money(costOfGoods), Modifier.weight(1f), Color.White, panel)
+                ReportMetric("تكلفة المباع", money(costOfGoods), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, panel)
                 ReportMetric("الربح الإجمالي", money(grossProfit), Modifier.weight(1f), if (grossProfit >= 0) teal else Color(0xFFFF8585), panel)
             }
         }
