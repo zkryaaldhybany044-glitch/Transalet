@@ -456,7 +456,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
          HorizontalDivider(color=Muted.copy(alpha=.15f))
         }
        }
-       OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={editingCustomer=c}){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("تعديل بيانات العميل")}
+       OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={dialog="";editingCustomer=c}){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("تعديل بيانات العميل")}
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedButton(modifier=Modifier.weight(1f),onClick={
          val body=buildCustomerStatement(c,customerSales,customerPayments,balance)
@@ -480,6 +480,36 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     }
    }
   }
+ }
+ if(editingCustomer!=null){
+  val target=editingCustomer!!
+  CustomerEditDialog(customer=target,onDismiss={editingCustomer=null},onSave={updated->
+   editingCustomer=null
+   scope.launch{runCatching{dao.editCustomerWithAudit(updated)}.onSuccess{ok->Toast.makeText(context,if(ok)"تم تعديل بيانات العميل" else "تعذر تعديل العميل",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذر تعديل العميل: "+e.message,Toast.LENGTH_LONG).show()}}
+  })
+ }
+ if(editingCategory!=null){
+  val target=editingCategory!!
+  CategoryEditDialog(category=target,onDismiss={editingCategory=null},onSave={updated->
+   editingCategory=null
+   scope.launch{runCatching{dao.editCategoryWithAudit(updated)}.onSuccess{ok->Toast.makeText(context,if(ok)"تم تعديل الفئة" else "تعذر تعديل الفئة",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذر تعديل الفئة: "+e.message,Toast.LENGTH_LONG).show()}}
+  })
+ }
+ if(editingSale!=null){
+  val target=editingSale!!
+  SaleDialog(customers,categories,inventoryByCategory,onDismiss={editingSale=null},initial=target,onSave={cid,cat,qty,price,paid,note,date->
+   editingSale=null
+   val updated=target.copy(customerId=cid,categoryId=cat.id,categoryName=cat.name,quantity=qty,unitPrice=price,total=qty*price,paid=paid,note=note,createdAt=date)
+   scope.launch{runCatching{dao.editSaleWithAudit(updated)}.onSuccess{ok->Toast.makeText(context,if(ok)"تم تعديل العملية" else "تعذر التعديل؛ تحقق من المخزون والمبالغ",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذر تعديل العملية: "+e.message,Toast.LENGTH_LONG).show()}}
+  })
+ }
+ if(editingPayment!=null){
+  val target=editingPayment!!
+  PaymentDialog(customers,onDismiss={editingPayment=null},initial=target,onSave={cid,amount,method,note,date->
+   editingPayment=null
+   val updated=target.copy(customerId=cid,amount=amount,method=method,note=note,createdAt=date)
+   scope.launch{runCatching{dao.editPaymentWithAudit(updated)}.onSuccess{ok->Toast.makeText(context,if(ok)"تم تعديل التسديد" else "تعذر التعديل؛ تحقق من رصيد العميل",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذر تعديل التسديد: "+e.message,Toast.LENGTH_LONG).show()}}
+  })
  }
  if(voidTarget!=null){
   val target=voidTarget!!
@@ -537,7 +567,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  val baseAvailable=cat?.let{stockByCategory[it.id]?:0}?:0
  val available=if(initial!=null&&!initial.inventoryTracked)Int.MAX_VALUE else baseAvailable+if(initial?.inventoryTracked==true&&initial.categoryId==cat?.id)initial.quantity else 0
  val valid=customers.isNotEmpty()&&cat!=null&&q>0&&q<=available&&p>0&&paidValue>=0&&paidValue<=q*p
- AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل بيع كروت")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+ AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"تسجيل بيع كروت" else "تعديل فاتورة بيع")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
   Text("العميل");var customerMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={customerMenu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(customerMenu,{customerMenu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;customerMenu=false})}}}
   Text("فئة الكرت");var categoryMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={categoryMenu=true},modifier=Modifier.fillMaxWidth()){Text(cat?.name?:"اختر الفئة")};DropdownMenu(categoryMenu,{categoryMenu=false}){categories.forEach{DropdownMenuItem(text={Text("${it.name} • ${money(it.price)}")},onClick={catId=it.id;price=it.price.toString();categoryMenu=false})}}}
   Text("المخزون المتاح: ${available} كرت",color=if(available>0)Teal else Color(0xFFFF8585),fontWeight=FontWeight.Bold)
@@ -553,7 +583,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
 @Composable private fun PaymentDialog(customers:List<Customer>,onDismiss:()->Unit,onSave:(Long,Double,String,String,Long)->Unit,initial:Payment?=null){
  val context=LocalContext.current
  var cid by remember(initial?.id){mutableLongStateOf(initial?.customerId?:customers.firstOrNull()?.id?:0)};var amount by remember(initial?.id){mutableStateOf(initial?.amount?.toString()?: "")};var method by remember(initial?.id){mutableStateOf(initial?.method?: "نقداً")};var note by remember(initial?.id){mutableStateOf(initial?.note?: "")};var createdAt by remember(initial?.id){mutableLongStateOf(initial?.createdAt?:System.currentTimeMillis())};var menu by remember{mutableStateOf(false)}
- AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل تسديد")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Box{OutlinedButton(onClick={menu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(menu,{menu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;menu=false})}}};OutlinedTextField(amount,{amount=it},label={Text("مبلغ التسديد")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(method,{method=it},label={Text("طريقة الدفع")});OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم إيصال")});OutlinedButton(onClick={val cal=Calendar.getInstance().apply{timeInMillis=createdAt};DatePickerDialog(context,{_,year,month,day->createdAt=Calendar.getInstance().apply{set(Calendar.YEAR,year);set(Calendar.MONTH,month);set(Calendar.DAY_OF_MONTH,day);set(Calendar.HOUR_OF_DAY,12);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Text("تاريخ العملية: "+dateLabel(createdAt))}}},confirmButton={TextButton(enabled=cid>0&&(amount.toDoubleOrNull()?:0.0)>0,onClick={onSave(cid,amount.toDouble(),method,note,createdAt)}){Text(if(initial==null)"حفظ التسديد" else "حفظ التعديلات")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
+ AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"تسجيل تسديد" else "تعديل إيصال تسديد")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Box{OutlinedButton(onClick={menu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(menu,{menu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;menu=false})}}};OutlinedTextField(amount,{amount=it},label={Text("مبلغ التسديد")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(method,{method=it},label={Text("طريقة الدفع")});OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم إيصال")});OutlinedButton(onClick={val cal=Calendar.getInstance().apply{timeInMillis=createdAt};DatePickerDialog(context,{_,year,month,day->createdAt=Calendar.getInstance().apply{set(Calendar.YEAR,year);set(Calendar.MONTH,month);set(Calendar.DAY_OF_MONTH,day);set(Calendar.HOUR_OF_DAY,12);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Text("تاريخ العملية: "+dateLabel(createdAt))}}},confirmButton={TextButton(enabled=cid>0&&(amount.toDoubleOrNull()?:0.0)>0,onClick={onSave(cid,amount.toDouble(),method,note,createdAt)}){Text(if(initial==null)"حفظ التسديد" else "حفظ التعديلات")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier,color:Color=Color.White){Card(modifier,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text(label,color=Muted,fontSize=12.sp);Spacer(Modifier.height(10.dp));Text(value,color=color,fontSize=20.sp,fontWeight=FontWeight.Bold)}}}
 @Composable private fun CustomerRow(c:Customer,debt:Double,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.padding(14.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Column{Text(c.name,fontWeight=FontWeight.Bold);Text(c.phone.ifBlank{c.area},color=Muted,fontSize=12.sp)};Text(if(debt<0)"له رصيد: "+money(kotlin.math.abs(debt)) else money(debt),color=if(debt>0)Color(0xFFFF8585)else Teal,fontWeight=FontWeight.Bold)}}}
