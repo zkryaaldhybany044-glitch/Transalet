@@ -57,9 +57,9 @@ internal fun FinancialReportsScreen(
             .toList()
             .sortedByDescending { it.second }
     }
-    val teal = Color(0xFF20B9B0)
-    val panel = Color(0xFF172534)
-    val muted = Color(0xFF9AAEBD)
+    val teal = MaterialTheme.colorScheme.primary
+    val panel = MaterialTheme.colorScheme.surface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(11.dp)) {
         item {
@@ -85,7 +85,7 @@ internal fun FinancialReportsScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                ReportMetric("المبيعات", money(grossSales), Modifier.weight(1f), Color.White, panel)
+                ReportMetric("المبيعات", money(grossSales), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, panel)
                 ReportMetric("التحصيل", money(collection), Modifier.weight(1f), teal, panel)
             }
         }
@@ -129,7 +129,7 @@ internal fun FinancialReportsScreen(
             }
         }
         item {
-            Button(onClick = onExport, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = teal, contentColor = Color(0xFF0B1420))) {
+            Button(onClick = onExport, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = teal, contentColor = MaterialTheme.colorScheme.onPrimary)) {
                 Text("تصدير التقرير PDF")
             }
             Spacer(Modifier.height(8.dp))
@@ -142,7 +142,7 @@ internal fun FinancialReportsScreen(
 private fun ReportMetric(label: String, value: String, modifier: Modifier, valueColor: Color, panel: Color) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, color = Color(0xFF9AAEBD), fontSize = 12.sp)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Text(value, color = valueColor, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         }
     }
