@@ -1,12 +1,16 @@
 name: Build and publish signed Android Release
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release.yml"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (for example v1.4.0)"
+        description: "Release tag (for example v1.5.0)"
         required: true
-        default: "v1.4.0"
+        default: "v1.5.0"
         type: string
 
 permissions:
@@ -63,9 +67,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag_name }}
+          tag_name: ${{ inputs.tag_name || 'v1.5.0' }}
           target_commitish: main
-          name: "حساب الشبكة ${{ inputs.tag_name }}"
+          name: "حساب الشبكة ${{ inputs.tag_name || 'v1.5.0' }}"
           generate_release_notes: true
           files: app/build/outputs/apk/release/*.apk
           fail_on_unmatched_files: true
