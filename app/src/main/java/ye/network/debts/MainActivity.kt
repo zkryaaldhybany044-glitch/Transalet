@@ -582,7 +582,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"تسجيل بيع كروت" else "تعديل فاتورة بيع")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
   Text("العميل");var customerMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={customerMenu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(customerMenu,{customerMenu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;customerMenu=false})}}}
   Text("فئة الكرت");var categoryMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={categoryMenu=true},modifier=Modifier.fillMaxWidth()){Text(cat?.name?:"اختر الفئة")};DropdownMenu(categoryMenu,{categoryMenu=false}){categories.forEach{DropdownMenuItem(text={Text("${it.name} • ${money(it.price)}")},onClick={catId=it.id;price=it.price.toString();categoryMenu=false})}}}
-  Text("المخزون المتاح: ${available} كرت",color=if(available>0)Teal else Color(0xFFFF8585),fontWeight=FontWeight.Bold)
+  Text(if(initial!=null&&!initial.inventoryTracked)"عملية قديمة غير مرتبطة بمخزون الكروت" else "المخزون المتاح: ${available} كرت",color=if(available>0)Teal else Color(0xFFFF8585),fontWeight=FontWeight.Bold)
   OutlinedTextField(qty,{qty=it},label={Text("الكمية")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
   if(q>available&&q>0)Text("الكمية المطلوبة تتجاوز المخزون المتاح.",color=Color(0xFFFF8585),fontSize=12.sp)
   OutlinedTextField(price,{price=it},label={Text("سعر الوحدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
