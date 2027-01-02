@@ -244,7 +244,7 @@ private fun SendStoredCardsDialog(
                         }
                     }
                 }
-                Text("قيمة الكروت: ${money(total)}", color = Color(0xFF20B9B0), fontWeight = FontWeight.Bold)
+                Text("قيمة الكروت: ${storedCardMoney(total)}", color = Color(0xFF20B9B0), fontWeight = FontWeight.Bold)
                 OutlinedButton(onClick = { onShare(buildString { appendLine("كروت ${categoryName}"); codes.forEachIndexed { index, code -> appendLine("${index + 1}. $code") } }) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(6.dp)); Text("مشاركة أرقام الكروت") }
                 OutlinedTextField(paidText, { paidText = it }, label = { Text("المبلغ المدفوع الآن") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("ملاحظات") }, modifier = Modifier.fillMaxWidth())
@@ -265,3 +265,5 @@ private fun SendStoredCardsDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }
+
+private fun storedCardMoney(value: Double) = String.format(Locale.US, "%,.0f ر.ي", value)
