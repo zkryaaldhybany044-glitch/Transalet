@@ -35,7 +35,7 @@ internal fun AuditLogScreen(logs:List<AuditLog>,onExport:()->Unit) {
   item {
    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
     Text("سجل التدقيق",fontSize=21.sp,fontWeight=FontWeight.Bold)
-    Text("يسجل التطبيق إنشاء العمليات المالية وإلغاءها، مع حفظ القيم السابقة واللاحقة.",color=muted,fontSize=12.sp)
+    Text("يسجل التطبيق إنشاء العمليات وتعديلها وإلغاءها وحركات استيراد وإرسال الكروت.",color=muted,fontSize=12.sp)
    }
   }
   item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("عدد الأحداث: "+logs.size,color=muted);OutlinedButton(onClick=onExport){Text("تصدير CSV")} } }
@@ -46,7 +46,7 @@ internal fun AuditLogScreen(logs:List<AuditLog>,onExport:()->Unit) {
     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
       Text(entry.entityType,fontWeight=FontWeight.Bold)
-      Text(if(entry.action=="VOID")"إلغاء" else if(entry.action=="CREATE")"إنشاء" else entry.action,color=if(entry.action=="VOID")Color(0xFFFF8585)else teal,fontSize=12.sp)
+      Text(when(entry.action){"VOID"->"إلغاء";"CREATE"->"إنشاء";"UPDATE"->"تعديل";"IMPORT"->"إضافة كروت";"SEND"->"إرسال كروت";else->entry.action},color=if(entry.action=="VOID")Color(0xFFFF8585)else teal,fontSize=12.sp)
      }
      Text(entry.summary,fontSize=13.sp)
      Text(SimpleDateFormat("yyyy/MM/dd HH:mm:ss",Locale.US).format(Date(entry.createdAt)),color=muted,fontSize=11.sp)
