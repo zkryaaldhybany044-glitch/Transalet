@@ -56,9 +56,9 @@ internal fun InventoryScreen(
     onExportStockEntries: () -> Unit,
     onExportProfit: () -> Unit
 ) {
-    val panel = Color(0xFF172534)
-    val teal = Color(0xFF20B9B0)
-    val muted = Color(0xFF9AAEBD)
+    val panel = MaterialTheme.colorScheme.surface
+    val teal = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val totalUnits = summaries.sumOf { it.availableUnits }
     val stockValue = summaries.sumOf { it.inventoryValue }
     val grossProfit = InventoryAccounting.grossProfit(trackedSales)
@@ -162,7 +162,7 @@ internal fun InventoryScreen(
 private fun InventoryMetric(label: String, value: String, modifier: Modifier, valueColor: Color, panel: Color) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(15.dp)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(label, color = Color(0xFF9AAEBD), fontSize = 12.sp)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Text(value, color = valueColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -171,7 +171,7 @@ private fun InventoryMetric(label: String, value: String, modifier: Modifier, va
 @Composable
 private fun InventoryLine(label: String, value: String, valueColor: Color) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Color(0xFF9AAEBD), fontSize = 12.sp)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
