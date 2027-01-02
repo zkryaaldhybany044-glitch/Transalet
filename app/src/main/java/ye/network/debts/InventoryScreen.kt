@@ -80,7 +80,7 @@ internal fun InventoryScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InventoryMetric("تكلفة المباع", money(costOfGoods), Modifier.weight(1f), Color.White, panel)
+                InventoryMetric("تكلفة المباع", money(costOfGoods), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, panel)
                 InventoryMetric("الربح الإجمالي", money(grossProfit), Modifier.weight(1f), if (grossProfit >= 0) teal else Color(0xFFFF8585), panel)
             }
         }
