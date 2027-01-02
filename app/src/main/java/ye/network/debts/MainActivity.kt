@@ -43,33 +43,40 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
-private val Ink=Color(0xFF0B1420)
-private val Panel=Color(0xFF172534)
+private val LocalAppInk=staticCompositionLocalOf{Color(0xFF0B1420)}
+private val LocalAppPanel=staticCompositionLocalOf{Color(0xFF172534)}
+private val LocalAppMuted=staticCompositionLocalOf{Color(0xFF9AAEBD)}
+private val Ink:Color @Composable get()=LocalAppInk.current
+private val Panel:Color @Composable get()=LocalAppPanel.current
 private val Teal=Color(0xFF20B9B0)
-private val Muted=Color(0xFF9AAEBD)
+private val Muted:Color @Composable get()=LocalAppMuted.current
 private val ArabicFontFamily=FontFamily(Font(R.font.noto_kufi_arabic,FontWeight.Normal))
 
 class MainActivity:FragmentActivity(){
- private var relockSession:(()->Unit)?=null
  private var externalActivityPending=false
  fun setExternalActivityPending(pending:Boolean){externalActivityPending=pending}
- override fun onStop(){super.onStop();if(!externalActivityPending)relockSession?.invoke()}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   val db=NetworkDb.get(this)
   val dao=db.dao()
   lifecycleScope.launch(Dispatchers.IO) {
-   if(dao.categories().first().isEmpty()) listOf(200,300,500,600,900).forEach{dao.addCategoryWithAudit(CardCategory(name="كرت $it",price=it.toDouble()))}
+   if(dao.categories().first().isEmpty()) listOf(100,200,500,1000).forEach{dao.addCategoryWithAudit(CardCategory(name="كرت $it",price=it.toDouble()))}
   }
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Teal,background=Ink,surface=Panel), typography=Typography()) {
+   var darkTheme by rememberSaveable { mutableStateOf(getSharedPreferences("network_app_settings",Context.MODE_PRIVATE).getBoolean("dark_theme",true)) }
+   val appColors=if(darkTheme) darkColorScheme(primary=Teal,background=Color(0xFF0B1420),surface=Color(0xFF172534),onBackground=Color.White,onSurface=Color.White) else lightColorScheme(primary=Color(0xFF087E79),background=Color(0xFFF4F7F8),surface=Color.White,onBackground=Color(0xFF15232D),onSurface=Color(0xFF15232D))
+   CompositionLocalProvider(
+    LocalAppInk provides if(darkTheme) Color(0xFF0B1420) else Color(0xFFF4F7F8),
+    LocalAppPanel provides if(darkTheme) Color(0xFF172534) else Color.White,
+    LocalAppMuted provides if(darkTheme) Color(0xFF9AAEBD) else Color(0xFF657680)
+   ) {
+   MaterialTheme(colorScheme=appColors, typography=Typography()) {
     CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontFamily=ArabicFontFamily)) {
-    var unlocked by remember { mutableStateOf(false) }
-    relockSession={unlocked=false}
+    var unlocked by rememberSaveable { mutableStateOf(false) }
     var hasPin by remember { mutableStateOf(PinSecurity.hasPin(this@MainActivity)) }
     var lockError by remember { mutableStateOf("") }
     val biometricAvailable=BiometricManager.from(this@MainActivity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)==BiometricManager.BIOMETRIC_SUCCESS
-    if(unlocked) NetworkApp(db,dao,onLock={unlocked=false})
+    if(unlocked) NetworkApp(db,dao,isDarkTheme=darkTheme,onThemeChange={value->darkTheme=value;getSharedPreferences("network_app_settings",Context.MODE_PRIVATE).edit().putBoolean("dark_theme",value).apply()},onLock={unlocked=false})
     else LockScreen(
      hasPin=hasPin,
      biometricAvailable=biometricAvailable,
@@ -87,6 +94,7 @@ class MainActivity:FragmentActivity(){
      }
     )
     }
+   }
    }
   }
  }
@@ -122,7 +130,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  }
 }
 
-@Composable private fun NetworkApp(db:NetworkDb,dao:NetworkDao,onLock:()->Unit){
+@Composable private fun NetworkApp(db:NetworkDb,dao:NetworkDao,isDarkTheme:Boolean,onThemeChange:(Boolean)->Unit,onLock:()->Unit){
  val context= LocalContext.current
  val scope= androidx.compose.runtime.rememberCoroutineScope()
  val customers by dao.customers().collectAsStateWithLifecycle(emptyList())
@@ -131,7 +139,12 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  val payments by dao.payments().collectAsStateWithLifecycle(emptyList())
  val stockEntries by dao.stockEntries().collectAsStateWithLifecycle(emptyList())
  val auditLogs by dao.auditLogs().collectAsStateWithLifecycle(emptyList())
- var tab by remember{mutableStateOf("الرئيسية")}
+ val storedCards by dao.storedCards().collectAsStateWithLifecycle(emptyList())
+ var editingCustomer by remember{mutableStateOf<Customer?>(null)}
+ var editingCategory by remember{mutableStateOf<CardCategory?>(null)}
+ var editingSale by remember{mutableStateOf<Sale?>(null)}
+ var editingPayment by remember{mutableStateOf<Payment?>(null)}
+ var tab by rememberSaveable{mutableStateOf("الرئيسية")}
  var dialog by remember{mutableStateOf("")}
  var selected by remember{mutableLongStateOf(0)}
  var query by remember{mutableStateOf("")}
@@ -220,7 +233,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    runCatching {
     val json=context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()} ?: error("تعذر قراءة الملف")
     val backup=BackupCodec.decode(json)
-    db.withTransaction { dao.restoreAll(backup.customers,backup.categories,backup.sales,backup.payments,backup.stockEntries,backup.auditLogs) }
+    db.withTransaction { dao.restoreAll(backup.customers,backup.categories,backup.sales,backup.payments,backup.stockEntries,backup.auditLogs,backup.storedCards) }
    }.onSuccess{withContext(Dispatchers.Main){Toast.makeText(context,"تمت استعادة البيانات بنجاح",Toast.LENGTH_LONG).show()}}
     .onFailure{e->withContext(Dispatchers.Main){Toast.makeText(context,"تعذرت الاستعادة: ${e.message}",Toast.LENGTH_LONG).show()}}
   }
@@ -242,8 +255,8 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   val totalGrossProfit=InventoryAccounting.grossProfit(trackedSales)
 
  Scaffold(containerColor=Ink,bottomBar={
-  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","المخزون","العمليات","الفئات","التقارير","السجل").forEach{label->
-   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"المخزون"->Icons.Default.Inventory2;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;"السجل"->Icons.Default.History;else->Icons.Default.SimCard},null)},label={Text(label)})
+  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","الكروت","المخزون","العمليات","الفئات","التقارير","السجل","الإعدادات").forEach{label->
+   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"المخزون"->Icons.Default.Inventory2;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;"السجل"->Icons.Default.History;"الكروت"->Icons.Default.SimCard;"الإعدادات"->Icons.Default.Settings;else->Icons.Default.SimCard},null)},label={Text(label)})
   }}
  },floatingActionButton={if(tab=="العملاء"||tab=="الفئات"||tab=="العمليات"||tab=="المخزون")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";"المخزون"->"مخزون";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
   Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
@@ -252,7 +265,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     Row(verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={scope.launch{
       runCatching{
-       val data=BackupPayload(dao.allCustomers(),dao.allCategories(),dao.allSales(),dao.allPayments(),dao.allStockEntries(),dao.allAuditLogs())
+       val data=BackupPayload(dao.allCustomers(),dao.allCategories(),dao.allSales(),dao.allPayments(),dao.allStockEntries(),dao.allAuditLogs(),dao.allStoredCards())
        pendingBackup=BackupCodec.encode(data)
        withContext(Dispatchers.Main){backupLauncher.launch("hisab-network-backup-${SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(Date())}.json")}
       }.onFailure{e->Toast.makeText(context,"تعذر إعداد النسخة: ${e.message}",Toast.LENGTH_LONG).show()}
@@ -295,6 +308,14 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
      onExportProfit={saveCsv("sales-profit-${dateKey(System.currentTimeMillis())}.csv",InventoryAccounting.salesProfitCsv(sales))}
     )
     "السجل"->AuditLogScreen(auditLogs,onExport={saveCsv("audit-log-${dateKey(System.currentTimeMillis())}.csv",AuditLogCsv.encode(auditLogs))})
+   "الكروت"->StoredCardsScreen(cards=storedCards,categories=categories,customers=customers,onImport={category,raw->scope.launch{runCatching{dao.importStoredCards(category,raw.lineSequence().toList())}.onSuccess{count->Toast.makeText(context,"تمت إضافة $count كرت جديد",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذرت إضافة الكروت: ${e.message}",Toast.LENGTH_LONG).show()}}},onSend={customerId,ids,paid,note,date->scope.launch{runCatching{dao.sendStoredCardsWithSale(customerId,ids,paid,note,date)}.onSuccess{result->Toast.makeText(context,if(result is InventorySaleResult.Saved)"تم إرسال الكروت وتسجيل البيع" else "تعذر إرسال الكروت؛ تحقق من أنها متاحة وتنتمي إلى فئة واحدة",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذر إرسال الكروت: ${e.message}",Toast.LENGTH_LONG).show()}}})
+   "الإعدادات"->LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    item{Text("إعدادات التطبيق",fontSize=21.sp,fontWeight=FontWeight.Bold)}
+    item{Card(colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("مظهر التطبيق",fontWeight=FontWeight.Bold);Text(if(isDarkTheme)"الوضع الداكن" else "الوضع الفاتح",color=Muted,fontSize=12.sp)};Switch(checked=!isDarkTheme,onCheckedChange={onThemeChange(!it)})}}}
+    item{Text("يمكن تغيير المظهر في أي وقت، وسيتم حفظ اختيارك على هذا الجهاز.",color=Muted,fontSize=12.sp)}
+    item{OutlinedButton(onClick=onLock,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Lock,null);Spacer(Modifier.width(7.dp));Text("قفل التطبيق الآن")}}
+    item{Text("الإصدار 1.5.0",color=Muted,fontSize=11.sp)}
+   }
     "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
     "العمليات"->LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
      item{Text("فواتير البيع",fontWeight=FontWeight.Bold,fontSize=18.sp)}
