@@ -407,9 +407,9 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     dialog=""
    }
   )
-  "بيع"->SaleDialog(customers,categories,inventoryByCategory,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note->
+  "بيع"->SaleDialog(customers,categories,inventoryByCategory,onDismiss={dialog=""},onSave={cid,cat,qty,price,paid,note,createdAt->
    scope.launch{
-    runCatching{dao.addSaleWithInventory(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note))}
+    runCatching{dao.addSaleWithInventory(Sale(customerId=cid,categoryId=cat.id,categoryName=cat.name,unitPrice=price,quantity=qty,total=qty*price,paid=paid,note=note,createdAt=createdAt))}
      .onSuccess{result->when(result){
       is InventorySaleResult.Saved->Toast.makeText(context,"تم تسجيل البيع • المتبقي في المخزون: ${result.remainingStock}",Toast.LENGTH_SHORT).show()
       is InventorySaleResult.InsufficientStock->Toast.makeText(context,"الكمية المطلوبة أكبر من المخزون المتاح (${result.available} كرت)",Toast.LENGTH_LONG).show()
@@ -418,8 +418,8 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
    }
    dialog=""
   })
-  "تسديد"->PaymentDialog(customers,onDismiss={dialog=""},onSave={cid,amount,method,note->scope.launch{
-   runCatching{dao.addPaymentWithAudit(Payment(customerId=cid,amount=amount,method=method,note=note))}
+  "تسديد"->PaymentDialog(customers,onDismiss={dialog=""},onSave={cid,amount,method,note,createdAt->scope.launch{
+   runCatching{dao.addPaymentWithAudit(Payment(customerId=cid,amount=amount,method=method,note=note,createdAt=createdAt))}
     .onSuccess{saved->Toast.makeText(context,if(saved)"تم تسجيل التسديد" else "مبلغ التسديد يتجاوز الدين المتبقي",Toast.LENGTH_LONG).show()}
     .onFailure{e->Toast.makeText(context,"تعذر تسجيل التسديد: ${e.message}",Toast.LENGTH_LONG).show()}
   };dialog=""})
@@ -530,10 +530,12 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
  var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var validity by remember{mutableStateOf("")}
  AlertDialog(onDismissRequest=onDismiss,title={Text("إضافة فئة كرت")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("اسم الفئة")});OutlinedTextField(price,{price=it},label={Text("السعر بالريال اليمني")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(validity,{validity=it},label={Text("مدة الصلاحية")})}},confirmButton={TextButton(enabled=name.isNotBlank()&&(price.toDoubleOrNull()?:0.0)>0,onClick={onSave(name,price.toDouble(),validity)}){Text("حفظ")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
-@Composable private fun SaleDialog(customers:List<Customer>,categories:List<CardCategory>,stockByCategory:Map<Long,Int>,onDismiss:()->Unit,onSave:(Long,CardCategory,Int,Double,Double,String)->Unit){
- var cid by remember{mutableLongStateOf(customers.firstOrNull()?.id?:0)};var catId by remember{mutableLongStateOf(categories.firstOrNull()?.id?:0)};var qty by remember{mutableStateOf("1")};var price by remember{mutableStateOf(categories.firstOrNull()?.price?.toString()?: "")};var paid by remember{mutableStateOf("0")};var note by remember{mutableStateOf("")}
+@Composable private fun SaleDialog(customers:List<Customer>,categories:List<CardCategory>,stockByCategory:Map<Long,Int>,onDismiss:()->Unit,onSave:(Long,CardCategory,Int,Double,Double,String,Long)->Unit,initial:Sale?=null){
+ val context=LocalContext.current
+ var cid by remember(initial?.id){mutableLongStateOf(initial?.customerId?:customers.firstOrNull()?.id?:0)};var catId by remember(initial?.id){mutableLongStateOf(initial?.categoryId?:categories.firstOrNull()?.id?:0)};var qty by remember(initial?.id){mutableStateOf(initial?.quantity?.toString()?: "1")};var price by remember(initial?.id){mutableStateOf(initial?.unitPrice?.toString()?:categories.firstOrNull()?.price?.toString()?: "")};var paid by remember(initial?.id){mutableStateOf(initial?.paid?.toString()?: "0")};var note by remember(initial?.id){mutableStateOf(initial?.note?: "")};var createdAt by remember(initial?.id){mutableLongStateOf(initial?.createdAt?:System.currentTimeMillis())}
  val cat=categories.find{it.id==catId};val q=qty.toIntOrNull()?:0;val p=price.toDoubleOrNull()?:0.0;val paidValue=paid.toDoubleOrNull()?:-1.0
- val available=cat?.let{stockByCategory[it.id]?:0}?:0
+ val baseAvailable=cat?.let{stockByCategory[it.id]?:0}?:0
+ val available=if(initial!=null&&!initial.inventoryTracked)Int.MAX_VALUE else baseAvailable+if(initial?.inventoryTracked==true&&initial.categoryId==cat?.id)initial.quantity else 0
  val valid=customers.isNotEmpty()&&cat!=null&&q>0&&q<=available&&p>0&&paidValue>=0&&paidValue<=q*p
  AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل بيع كروت")},text={Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
   Text("العميل");var customerMenu by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={customerMenu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(customerMenu,{customerMenu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;customerMenu=false})}}}
@@ -544,12 +546,14 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   OutlinedTextField(price,{price=it},label={Text("سعر الوحدة")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
   OutlinedTextField(paid,{paid=it},label={Text("المدفوع الآن")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
   OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم الكرت")})
+  OutlinedButton(onClick={val cal=Calendar.getInstance().apply{timeInMillis=createdAt};DatePickerDialog(context,{_,year,month,day->createdAt=Calendar.getInstance().apply{set(Calendar.YEAR,year);set(Calendar.MONTH,month);set(Calendar.DAY_OF_MONTH,day);set(Calendar.HOUR_OF_DAY,12);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Text("تاريخ العملية: "+dateLabel(createdAt))}
   Text("الإجمالي: ${money(q*p)}    المتبقي: ${money((q*p-paidValue.coerceAtLeast(0.0)).coerceAtLeast(0.0))}",color=Teal,fontWeight=FontWeight.Bold)
- }},confirmButton={TextButton(enabled=valid,onClick={onSave(cid,cat!!,q,p,paidValue,note)}){Text("حفظ البيع")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
+ }},confirmButton={TextButton(enabled=valid,onClick={onSave(cid,cat!!,q,p,paidValue,note,createdAt)}){Text(if(initial==null)"حفظ البيع" else "حفظ التعديلات")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
-@Composable private fun PaymentDialog(customers:List<Customer>,onDismiss:()->Unit,onSave:(Long,Double,String,String)->Unit){
- var cid by remember{mutableLongStateOf(customers.firstOrNull()?.id?:0)};var amount by remember{mutableStateOf("")};var method by remember{mutableStateOf("نقداً")};var note by remember{mutableStateOf("")};var menu by remember{mutableStateOf(false)}
- AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل تسديد")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Box{OutlinedButton(onClick={menu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(menu,{menu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;menu=false})}}};OutlinedTextField(amount,{amount=it},label={Text("مبلغ التسديد")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(method,{method=it},label={Text("طريقة الدفع")});OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم إيصال")})}},confirmButton={TextButton(enabled=cid>0&&(amount.toDoubleOrNull()?:0.0)>0,onClick={onSave(cid,amount.toDouble(),method,note)}){Text("حفظ التسديد")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
+@Composable private fun PaymentDialog(customers:List<Customer>,onDismiss:()->Unit,onSave:(Long,Double,String,String,Long)->Unit,initial:Payment?=null){
+ val context=LocalContext.current
+ var cid by remember(initial?.id){mutableLongStateOf(initial?.customerId?:customers.firstOrNull()?.id?:0)};var amount by remember(initial?.id){mutableStateOf(initial?.amount?.toString()?: "")};var method by remember(initial?.id){mutableStateOf(initial?.method?: "نقداً")};var note by remember(initial?.id){mutableStateOf(initial?.note?: "")};var createdAt by remember(initial?.id){mutableLongStateOf(initial?.createdAt?:System.currentTimeMillis())};var menu by remember{mutableStateOf(false)}
+ AlertDialog(onDismissRequest=onDismiss,title={Text("تسجيل تسديد")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Box{OutlinedButton(onClick={menu=true},modifier=Modifier.fillMaxWidth()){Text(customers.find{it.id==cid}?.name?:"اختر العميل")};DropdownMenu(menu,{menu=false}){customers.forEach{DropdownMenuItem(text={Text(it.name)},onClick={cid=it.id;menu=false})}}};OutlinedTextField(amount,{amount=it},label={Text("مبلغ التسديد")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(method,{method=it},label={Text("طريقة الدفع")});OutlinedTextField(note,{note=it},label={Text("ملاحظات / رقم إيصال")});OutlinedButton(onClick={val cal=Calendar.getInstance().apply{timeInMillis=createdAt};DatePickerDialog(context,{_,year,month,day->createdAt=Calendar.getInstance().apply{set(Calendar.YEAR,year);set(Calendar.MONTH,month);set(Calendar.DAY_OF_MONTH,day);set(Calendar.HOUR_OF_DAY,12);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Text("تاريخ العملية: "+dateLabel(createdAt))}}},confirmButton={TextButton(enabled=cid>0&&(amount.toDoubleOrNull()?:0.0)>0,onClick={onSave(cid,amount.toDouble(),method,note,createdAt)}){Text(if(initial==null)"حفظ التسديد" else "حفظ التعديلات")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier,color:Color=Color.White){Card(modifier,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){Column(Modifier.padding(16.dp)){Text(label,color=Muted,fontSize=12.sp);Spacer(Modifier.height(10.dp));Text(value,color=color,fontSize=20.sp,fontWeight=FontWeight.Bold)}}}
 @Composable private fun CustomerRow(c:Customer,debt:Double,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.padding(14.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Column{Text(c.name,fontWeight=FontWeight.Bold);Text(c.phone.ifBlank{c.area},color=Muted,fontSize=12.sp)};Text(if(debt<0)"له رصيد: "+money(kotlin.math.abs(debt)) else money(debt),color=if(debt>0)Color(0xFFFF8585)else Teal,fontWeight=FontWeight.Bold)}}}
