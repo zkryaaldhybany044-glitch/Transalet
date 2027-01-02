@@ -261,8 +261,8 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
   val totalGrossProfit=InventoryAccounting.grossProfit(trackedSales)
 
  Scaffold(containerColor=Ink,bottomBar={
-  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","الكروت","المخزون","العمليات","الفئات","التقارير","السجل","الإعدادات").forEach{label->
-   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"المخزون"->Icons.Default.Inventory2;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;"السجل"->Icons.Default.History;"الكروت"->Icons.Default.SimCard;"الإعدادات"->Icons.Default.Settings;else->Icons.Default.SimCard},null)},label={Text(label)})
+  NavigationBar(containerColor=Panel){listOf("الرئيسية","العملاء","الكروت","المخزون","العمليات","المزيد").forEach{label->
+   NavigationBarItem(selected=tab==label,onClick={tab=label},icon={Icon(when(label){"الرئيسية"->Icons.Default.Dashboard;"العملاء"->Icons.Default.People;"المخزون"->Icons.Default.Inventory2;"العمليات"->Icons.Default.ReceiptLong;"التقارير"->Icons.Default.Assessment;"السجل"->Icons.Default.History;"الكروت"->Icons.Default.SimCard;"المزيد"->Icons.Default.Menu;else->Icons.Default.SimCard},null)},label={Text(label)})
   }}
  },floatingActionButton={if(tab=="العملاء"||tab=="الفئات"||tab=="العمليات"||tab=="المخزون")FloatingActionButton(onClick={dialog=when(tab){"العملاء"->"عميل";"الفئات"->"فئة";"المخزون"->"مخزون";else->"بيع"}},containerColor=Teal,contentColor=Ink){Icon(Icons.Default.Add,null)}}){pad->
   Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
@@ -315,6 +315,13 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     )
     "السجل"->AuditLogScreen(auditLogs,onExport={saveCsv("audit-log-${dateKey(System.currentTimeMillis())}.csv",AuditLogCsv.encode(auditLogs))})
    "الكروت"->StoredCardsScreen(cards=storedCards,categories=categories,customers=customers,onImport={category,raw->scope.launch{runCatching{dao.importStoredCards(category,raw.lineSequence().toList())}.onSuccess{count->Toast.makeText(context,"تمت إضافة $count كرت جديد",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذرت إضافة الكروت: ${e.message}",Toast.LENGTH_LONG).show()}}},onSend={customerId,ids,paid,note,date->scope.launch{runCatching{dao.sendStoredCardsWithSale(customerId,ids,paid,note,date)}.onSuccess{result->Toast.makeText(context,if(result is InventorySaleResult.Saved)"تم إرسال الكروت وتسجيل البيع" else "تعذر إرسال الكروت؛ تحقق من أنها متاحة وتنتمي إلى فئة واحدة",Toast.LENGTH_LONG).show()}.onFailure{e->Toast.makeText(context,"تعذر إرسال الكروت: ${e.message}",Toast.LENGTH_LONG).show()}}})
+   "المزيد"->LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)){
+    item{Text("المزيد من الأقسام",fontSize=21.sp,fontWeight=FontWeight.Bold)}
+    item{OutlinedButton(onClick={tab="الفئات"},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.SimCard,null);Spacer(Modifier.width(8.dp));Text("إدارة فئات الكروت")}}
+    item{OutlinedButton(onClick={tab="التقارير"},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Assessment,null);Spacer(Modifier.width(8.dp));Text("التقارير المالية")}}
+    item{OutlinedButton(onClick={tab="السجل"},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.History,null);Spacer(Modifier.width(8.dp));Text("سجل التدقيق")}}
+    item{OutlinedButton(onClick={tab="الإعدادات"},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Settings,null);Spacer(Modifier.width(8.dp));Text("إعدادات التطبيق")}}
+   }
    "الإعدادات"->LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
     item{Text("إعدادات التطبيق",fontSize=21.sp,fontWeight=FontWeight.Bold)}
     item{Card(colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("مظهر التطبيق",fontWeight=FontWeight.Bold);Text(if(isDarkTheme)"الوضع الداكن" else "الوضع الفاتح",color=Muted,fontSize=12.sp)};Switch(checked=isDarkTheme,onCheckedChange=onThemeChange)}}}
