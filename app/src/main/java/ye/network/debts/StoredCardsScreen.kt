@@ -56,6 +56,7 @@ internal fun StoredCardsScreen(
     categories: List<CardCategory>,
     customers: List<Customer>,
     onImport: (CardCategory, String) -> Unit,
+    onShare: (String) -> Unit,
     onSend: (Long, List<Long>, Double, String, Long) -> Unit
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -166,6 +167,9 @@ internal fun StoredCardsScreen(
             customers = customers,
             count = selectedIds.size,
             total = category.price * selectedIds.size,
+            categoryName = category.name,
+            codes = selectedIds.mapNotNull { id -> cards.find { it.id == id }?.code },
+            onShare = onShare,
             onDismiss = { showSend = false },
             onConfirm = { customerId, paid, note, date ->
                 val ids = selectedIds.toList()
@@ -208,6 +212,9 @@ private fun SendStoredCardsDialog(
     customers: List<Customer>,
     count: Int,
     total: Double,
+    categoryName: String,
+    codes: List<String>,
+    onShare: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (Long, Double, String, Long) -> Unit
 ) {
@@ -238,6 +245,7 @@ private fun SendStoredCardsDialog(
                     }
                 }
                 Text("قيمة الكروت: ${money(total)}", color = Color(0xFF20B9B0), fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = { onShare(buildString { appendLine("كروت ${categoryName}"); codes.forEachIndexed { index, code -> appendLine("${index + 1}. $code") } }) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(6.dp)); Text("مشاركة أرقام الكروت") }
                 OutlinedTextField(paidText, { paidText = it }, label = { Text("المبلغ المدفوع الآن") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text("ملاحظات") }, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = {
