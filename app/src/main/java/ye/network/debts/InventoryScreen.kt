@@ -73,7 +73,7 @@ internal fun InventoryScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InventoryMetric("الكميات المتاحة", totalUnits.toString(), Modifier.weight(1f), Color.White, panel)
+                InventoryMetric("الكميات المتاحة", totalUnits.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, panel)
                 InventoryMetric("قيمة المخزون", money(stockValue), Modifier.weight(1f), teal, panel)
             }
         }
@@ -95,7 +95,7 @@ internal fun InventoryScreen(
             }
         }
         item {
-            Button(onClick = onAddStock, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = teal, contentColor = Color(0xFF0B1420))) {
+            Button(onClick = onAddStock, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = teal, contentColor = MaterialTheme.colorScheme.onPrimary)) {
                 Icon(Icons.Default.Add, null)
                 Spacer(Modifier.height(0.dp))
                 Text("تسجيل توريد / رصيد افتتاحي")
