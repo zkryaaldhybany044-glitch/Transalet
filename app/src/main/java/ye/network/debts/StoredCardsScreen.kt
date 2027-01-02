@@ -84,7 +84,7 @@ internal fun StoredCardsScreen(
             }
             DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                 categories.forEach { item ->
-                    DropdownMenuItem(text = { Text(item.name + " • " + money(item.price)) }, onClick = {
+                    DropdownMenuItem(text = { Text(item.name + " • " + storedCardMoney(item.price)) }, onClick = {
                         categoryId = item.id
                         selectedIds = emptySet()
                         categoryMenu = false
