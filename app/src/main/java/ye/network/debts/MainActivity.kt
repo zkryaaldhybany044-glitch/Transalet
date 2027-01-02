@@ -317,7 +317,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
     item{OutlinedButton(onClick=onLock,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Lock,null);Spacer(Modifier.width(7.dp));Text("قفل التطبيق الآن")}}
     item{Text("الإصدار 1.5.0",color=Muted,fontSize=11.sp)}
    }
-    "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(16.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold)}}}}
+    "الفئات"->LazyColumn{items(categories){c->Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)){Row(Modifier.padding(12.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Column(Modifier.weight(1f)){Text(c.name,fontWeight=FontWeight.Bold);Text("الصلاحية: "+c.validity.ifBlank{"غير محددة"},color=Muted,fontSize=12.sp);Text(if(c.active)"نشطة" else "موقوفة",color=Muted,fontSize=11.sp)};Text(money(c.price),color=Teal,fontWeight=FontWeight.Bold);IconButton(onClick={editingCategory=c}){Icon(Icons.Default.Edit,null,tint=Teal)}}}}}
     "العمليات"->LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
      item{Text("فواتير البيع",fontWeight=FontWeight.Bold,fontSize=18.sp)}
      if(sales.isEmpty())item{Text("لا توجد مبيعات مسجلة بعد.",color=Muted)}
@@ -329,6 +329,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
         Text("${sale.categoryName} × ${sale.quantity} • ${money(sale.total)}",color=Teal)
         Text("المدفوع عند البيع ${money(sale.paid)} • المتبقي عند البيع ${money(sale.total-sale.paid)}",color=Muted,fontSize=12.sp)
         Text("فاتورة: ${FinancialDocuments.invoiceNumber(sale)} • ${stamp(sale.createdAt)}",color=Muted,fontSize=11.sp)
+        OutlinedButton(onClick={editingSale=sale},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("تعديل العملية")}
         OutlinedButton(onClick={savePdf("فاتورة بيع","invoice-${FinancialDocuments.invoiceNumber(sale)}.pdf",FinancialDocuments.invoiceLines(sale,customer))},modifier=Modifier.fillMaxWidth()){
          Icon(Icons.Default.PictureAsPdf,null);Spacer(Modifier.width(6.dp));Text("حفظ الفاتورة PDF للطباعة")
         }
@@ -347,6 +348,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
         Text("${payment.method} • ${stamp(payment.createdAt)}",color=Muted,fontSize=12.sp)
         Text("إيصال: ${FinancialDocuments.receiptNumber(payment)}",color=Muted,fontSize=11.sp)
         if(payment.note.isNotBlank())Text(payment.note,color=Muted)
+        OutlinedButton(onClick={editingPayment=payment},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("تعديل العملية")}
         OutlinedButton(onClick={savePdf("إيصال تسديد","receipt-${FinancialDocuments.receiptNumber(payment)}.pdf",FinancialDocuments.receiptLines(payment,customer))},modifier=Modifier.fillMaxWidth()){
          Icon(Icons.Default.PictureAsPdf,null);Spacer(Modifier.width(6.dp));Text("حفظ الإيصال PDF للطباعة")
         }
@@ -454,6 +456,7 @@ private fun readPickedPhone(context:Context,uri:Uri):Pair<String,String>?{
          HorizontalDivider(color=Muted.copy(alpha=.15f))
         }
        }
+       OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={editingCustomer=c}){Icon(Icons.Default.Edit,null);Spacer(Modifier.width(6.dp));Text("تعديل بيانات العميل")}
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedButton(modifier=Modifier.weight(1f),onClick={
          val body=buildCustomerStatement(c,customerSales,customerPayments,balance)
