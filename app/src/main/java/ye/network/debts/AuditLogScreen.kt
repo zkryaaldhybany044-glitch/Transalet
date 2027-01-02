@@ -30,7 +30,7 @@ internal data class PendingVoid(val type:String,val id:Long,val label:String)
 
 @Composable
 internal fun AuditLogScreen(logs:List<AuditLog>,onExport:()->Unit) {
- val panel=Color(0xFF172534);val muted=Color(0xFF9AAEBD);val teal=Color(0xFF20B9B0)
+ val panel=MaterialTheme.colorScheme.surface;val muted=MaterialTheme.colorScheme.onSurfaceVariant;val teal=MaterialTheme.colorScheme.primary
  LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)) {
   item {
    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
